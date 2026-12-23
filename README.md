@@ -1,5 +1,7 @@
 # Sony Sound Connect Web
 
+**Live App:** [https://sony-sound-connect.vercel.app/](https://sony-sound-connect.vercel.app/)
+
 A zero-dependency browser controller for Sony Bluetooth headphones and earbuds over the **Web Serial API** (Classic Bluetooth RFCOMM / SPP). Control **Noise Canceling**, **Ambient Sound level (1–20)**, **Focus on Voice**, and **Auto Ambient Sound** directly from desktop Chrome, Brave, Arc, or Edge — no native app or build step required.
 
 ## Features
@@ -14,13 +16,19 @@ A zero-dependency browser controller for Sony Bluetooth headphones and earbuds o
 
 ## Quick Start
 
+### Use the Hosted App (Recommended)
+
 1. Pair and connect your Sony headphones/earbuds to your computer via Bluetooth.
-2. Start the local HTTP server:
-   ```bash
-   ./web/serve.sh
-   ```
-3. Open [http://localhost:8765](http://localhost:8765) in a Chromium-based browser (**Chrome**, **Brave**, **Arc**, or **Edge** — Web Serial over Bluetooth RFCOMM requires Chromium).
-4. Click **Connect** and select your headphones in the Bluetooth serial port picker.
+2. Open **[https://sony-sound-connect.vercel.app/](https://sony-sound-connect.vercel.app/)** in a Chromium-based browser (**Chrome**, **Brave**, **Arc**, or **Edge** — Web Serial over Bluetooth RFCOMM requires Chromium).
+3. Click **Connect** and select your headphones in the Bluetooth serial port picker.
+
+### Run Locally
+
+```bash
+./web/serve.sh
+```
+
+Then open [http://localhost:8765](http://localhost:8765) in a Chromium-based browser.
 
 ## Supported Models
 
