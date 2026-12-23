@@ -2,17 +2,19 @@
 
 **Live App:** [https://sony-sound-connect.vercel.app/](https://sony-sound-connect.vercel.app/)
 
-A zero-dependency browser controller for Sony Bluetooth headphones and earbuds over the **Web Serial API** (Classic Bluetooth RFCOMM / SPP). Control **Noise Canceling**, **Ambient Sound level (1–20)**, **Focus on Voice**, and **Auto Ambient Sound** directly from desktop Chrome, Brave, Arc, or Edge — no native app or build step required.
+A zero-dependency browser controller for Sony Bluetooth headphones and earbuds over the **Web Serial API** (Classic Bluetooth RFCOMM / SPP). Control **Noise Canceling & Ambient Sound**, **Equalizer**, **Multipoint & Device Switching**, **Touch Controls**, **Eartip Fit Test**, **Speak-to-Chat**, **DSEE Extreme**, and view **live Battery & Codec telemetry** directly from desktop Chrome, Brave, Arc, or Edge — no native app or build step required.
 
 ## Features
 
-- **Noise Canceling / Ambient Sound / Off** mode switching
-- **Ambient Sound level slider (1–20)** with live updates
-- **Focus on Voice** toggle
-- **Auto Ambient Sound** (Noise Adaptive) support for compatible firmware (`0x19`)
-- **Live state sync** — reflects changes made via earbud touch controls or a connected phone
-- **Built-in packet log** for debugging and adding support for new models
-- **Zero dependencies** — plain HTML, CSS, and ES modules
+- **Device Info, Battery & Codec Status Bar** — Model name, firmware version (read-only), series/color, Left/Right/Charging Case (or single) battery percentages with charging status, and active Bluetooth audio codec (`SBC`, `AAC`, `LDAC`, `aptX`, `LC3`)
+- **Noise Canceling & Ambient Sound** — ANC / Ambient Sound / Off switching, Ambient Sound level slider (1–20), **Focus on Voice**, and **Auto Ambient Sound** (`0x19` Noise Adaptive sensitivity)
+- **Equalizer (`EQEBB_*`)** — Supports all 59 Sony Sound Connect presets (Sound Profiles, Genre, Tone/10-band, Gaming/FPS, Custom 1–5, and dynamic Creators' EQ), automatically filtered to only the presets supported by the connected device via `EQEBB_RET_CAPABILITY`, plus **Clear Bass** and interactive frequency band sliders
+- **Device Switching & Multipoint (`PERIPHERAL_*`, Table 2 `0x0E`)** — View paired and connected Bluetooth devices, see the active audio source, **Play Here** (source switch), **Connect / Disconnect / Unpair**, toggle **Multipoint**, and enter **Pairing Mode**
+- **Touch / Button Controls (`ASSIGNABLE_SETTING`)** — Customize Left/Right earbud touch sensors or headphone buttons dynamically from device capability
+- **Eartip Fit Test (`EARPIECE_SELECTION`)** — Interactive airtightness test with Start/Cancel controls and Left/Right seal results
+- **Audio Quality & System Settings** — **Speak-to-Chat** (on/off, sensitivity, timeout), **DSEE Extreme**, **Bluetooth Connection Quality** (Sound Quality vs. Stable Connection), **Pause when headphones are removed**, **Auto Power Off**, **Power Off**, and **Voice Guidance** (on/off and volume)
+- **Automatic Feature Detection & Live Sync** — Reads `CONNECT_RET_SUPPORT_FUNCTION` (Table 1 `0x0C` & Table 2 `0x0E`) to show only controls supported by your model, with full bidirectional live sync and a built-in **Packet Log**
+- **Zero Dependencies** — Plain HTML, CSS, and ES modules
 
 ## Quick Start
 
@@ -30,13 +32,19 @@ A zero-dependency browser controller for Sony Bluetooth headphones and earbuds o
 
 Then open [http://localhost:8765](http://localhost:8765) in a Chromium-based browser.
 
+### Run Protocol Tests
+
+```bash
+node --test web/protocol.test.mjs
+```
+
 ## Supported Models
 
-This controller speaks the Sony Tandem **V2** (`Table Set 2`) RFCOMM protocol and auto-detects `NcAsmInquiredType` (`0x17`, `0x19`, and `0x16`).
+This controller speaks the Sony Tandem **V2** (`Table Set 2`) RFCOMM protocol across both `DATA_MDR` (`0x0C`) and `DATA_MDR_NO2` (`0x0E`), auto-detecting supported features via `CONNECT_RET_SUPPORT_FUNCTION` and `NcAsmInquiredType` (`0x17`, `0x19`, and `0x16`).
 
 | Model | Protocol | Status | Notes |
 | :--- | :---: | :---: | :--- |
-| **Sony WF-1000XM5** | V2 (`0x17` / `0x19`) | ✅ Verified | Tested on macOS (ANC, Ambient Sound 1–20, Focus on Voice) |
+| **Sony WF-1000XM5** | V2 (`0x17` / `0x19`) | ✅ Verified | Tested on macOS (ANC/ASM, EQ presets, battery/codec, multipoint, controls) |
 | **Sony WH-1000XM5** | V2 | 🧪 Needs Testing | Expected to work over V2 RFCOMM |
 | **Sony WF-1000XM4** | V2 | 🧪 Needs Testing | Expected to work (`0x16` / `0x17`) |
 | **Sony WH-1000XM4** | V2 | 🧪 Needs Testing | Expected to work (`0x16` / `0x17`) |
@@ -46,13 +54,14 @@ Have another Sony model? Test it and open a **Model Compatibility** issue using 
 
 ## Repository Layout
 
-- `web/` — Zero-dependency Web Serial controller (`index.html`, `app.js`, `protocol.js`, `styles.css`, `serve.sh`)
-- `notes/sony-anc-protocol.md` — Bluetooth RFCOMM/GATT framing and ANC/Ambient Sound protocol reference
+- `web/` — Zero-dependency Web Serial controller (`index.html`, `app.js`, `protocol.js`, `styles.css`, `serve.sh`, `protocol.test.mjs`)
+- `notes/sony-anc-protocol.md` — Bluetooth RFCOMM framing, escaping, ACK/sequence handshake, and `NCASM_*` protocol reference
+- `notes/sony-advanced-protocol.md` — Verified Tandem V2 (Table 1 `0x0C` & Table 2 `0x0E`) payloads and enums for Device Info, Battery, Codec, EQ, Touch Controls, Multipoint, Eartip Fit Test, Speak-to-Chat, Audio Quality, and Voice Guidance
 - `.github/` — Issue and Pull Request templates for contributors
 
 ## Contributing
 
-Contributions are welcome — whether it's testing another Sony headphone model, fixing a bug, adding new controls (EQ, battery status, multipoint, DSEE, etc.), or improving the UI.
+Contributions are welcome — whether it's testing another Sony headphone model, fixing a bug, adding support for additional Tandem V2 commands or models, or improving the UI.
 
 - **Tested a model?** Open a [Model Compatibility](../../issues/new?template=model-compatibility.md) issue with your model name, OS/browser, and packet log output.
 - **Found a bug?** Open a [Bug Report](../../issues/new?template=bug_report.md).
