@@ -1,0 +1,55 @@
+# Sony Sound Connect Web
+
+A zero-dependency browser controller for Sony Bluetooth headphones and earbuds over the **Web Serial API** (Classic Bluetooth RFCOMM / SPP). Control **Noise Canceling**, **Ambient Sound level (1–20)**, **Focus on Voice**, and **Auto Ambient Sound** directly from desktop Chrome, Brave, Arc, or Edge — no native app or build step required.
+
+## Features
+
+- **Noise Canceling / Ambient Sound / Off** mode switching
+- **Ambient Sound level slider (1–20)** with live updates
+- **Focus on Voice** toggle
+- **Auto Ambient Sound** (Noise Adaptive) support for compatible firmware (`0x19`)
+- **Live state sync** — reflects changes made via earbud touch controls or a connected phone
+- **Built-in packet log** for debugging and adding support for new models
+- **Zero dependencies** — plain HTML, CSS, and ES modules
+
+## Quick Start
+
+1. Pair and connect your Sony headphones/earbuds to your computer via Bluetooth.
+2. Start the local HTTP server:
+   ```bash
+   ./web/serve.sh
+   ```
+3. Open [http://localhost:8765](http://localhost:8765) in a Chromium-based browser (**Chrome**, **Brave**, **Arc**, or **Edge** — Web Serial over Bluetooth RFCOMM requires Chromium).
+4. Click **Connect** and select your headphones in the Bluetooth serial port picker.
+
+## Supported Models
+
+This controller speaks the Sony Tandem **V2** (`Table Set 2`) RFCOMM protocol and auto-detects `NcAsmInquiredType` (`0x17`, `0x19`, and `0x16`).
+
+| Model | Protocol | Status | Notes |
+| :--- | :---: | :---: | :--- |
+| **Sony WF-1000XM5** | V2 (`0x17` / `0x19`) | ✅ Verified | Tested on macOS (ANC, Ambient Sound 1–20, Focus on Voice) |
+| **Sony WH-1000XM5** | V2 | 🧪 Needs Testing | Expected to work over V2 RFCOMM |
+| **Sony WF-1000XM4** | V2 | 🧪 Needs Testing | Expected to work (`0x16` / `0x17`) |
+| **Sony WH-1000XM4** | V2 | 🧪 Needs Testing | Expected to work (`0x16` / `0x17`) |
+| **Sony LinkBuds S** | V2 | 🧪 Needs Testing | Expected to work (`0x17`) |
+
+Have another Sony model? Test it and open a **Model Compatibility** issue using the issue template so we can update this table and add support!
+
+## Repository Layout
+
+- `web/` — Zero-dependency Web Serial controller (`index.html`, `app.js`, `protocol.js`, `styles.css`, `serve.sh`)
+- `notes/sony-anc-protocol.md` — Bluetooth RFCOMM/GATT framing and ANC/Ambient Sound protocol reference
+- `.github/` — Issue and Pull Request templates for contributors
+
+## Contributing
+
+Contributions are welcome — whether it's testing another Sony headphone model, fixing a bug, adding new controls (EQ, battery status, multipoint, DSEE, etc.), or improving the UI.
+
+- **Tested a model?** Open a [Model Compatibility](../../issues/new?template=model-compatibility.md) issue with your model name, OS/browser, and packet log output.
+- **Found a bug?** Open a [Bug Report](../../issues/new?template=bug_report.md).
+- **Want to submit code?** Fork the repo, make your changes, and open a Pull Request using the PR template.
+
+## Disclaimer
+
+This is an unofficial, independent open-source project created for personal interoperability and educational purposes. It is not affiliated with, endorsed by, or sponsored by Sony Group Corporation. Sony, Sound Connect, WF-1000XM5, WH-1000XM5, WF-1000XM4, WH-1000XM4, and LinkBuds are trademarks of Sony Group Corporation. No proprietary binaries, firmware, or copyrighted Sony assets are included in this repository.
