@@ -235,6 +235,7 @@ const dom = {
   packetLogOutput: document.getElementById('packet-log-output'),
   copyLogBtn: document.getElementById('copy-log-btn'),
   clearLogBtn: document.getElementById('clear-log-btn'),
+  installAppBtn: document.getElementById('install-app-btn'),
 };
 
 /* ── Application State ────────────────────────────────────────────────────── */
@@ -2808,8 +2809,51 @@ dom.handshakeBtn.addEventListener('click', () => {
 
 dom.clearLogBtn.addEventListener('click', clearLog);
 
+/* ── PWA Registration & Install Prompt ────────────────────────────────────── */
+
+let deferredInstallPrompt = null;
+
+function initPwa() {
+  if (window.isSecureContext && 'serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
+        // Ignore registration errors in restricted contexts
+      });
+    });
+  }
+
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    if (dom.installAppBtn) {
+      dom.installAppBtn.hidden = false;
+    }
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    if (dom.installAppBtn) {
+      dom.installAppBtn.hidden = true;
+    }
+  });
+
+  dom.installAppBtn?.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    dom.installAppBtn.hidden = true;
+    try {
+      await promptEvent.prompt();
+      await promptEvent.userChoice;
+    } catch {
+      // Ignore user dismissal / prompt errors
+    }
+  });
+}
+
 /* ── Boot ─────────────────────────────────────────────────────────────────── */
 
+initPwa();
 state.autoConnect = loadAutoConnectPref();
 dom.autoConnectToggle.checked = state.autoConnect;
 syncSliderVars();

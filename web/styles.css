@@ -1280,35 +1280,55 @@ input[type="range"].range-slider::-moz-range-thumb {
 
 .app-footer {
   display: flex;
+  align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
   padding-top: 4px;
 }
 
+.install-btn,
 .github-link {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   padding: 6px 12px;
   border-radius: var(--radius-pill);
+  font-family: inherit;
   font-size: 12px;
   font-weight: 500;
   color: var(--text-muted);
+  background: transparent;
   text-decoration: none;
   border: 1px solid transparent;
+  cursor: pointer;
   transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
 }
 
-.github-link:hover {
+.install-btn[hidden] {
+  display: none;
+}
+
+.install-btn {
   color: var(--text);
   background: var(--surface-subtle);
   border-color: var(--border);
 }
 
+.install-btn:hover,
+.github-link:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.install-btn:focus-visible,
 .github-link:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
+.install-btn svg,
 .github-link svg {
   width: 15px;
   height: 15px;
