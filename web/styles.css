@@ -173,7 +173,10 @@ body {
 .telemetry-pill[hidden],
 .codec-pill[hidden],
 .tab-panel[hidden],
-.empty-card[hidden] {
+.control-group[hidden],
+.empty-card[hidden],
+.empty-hint[hidden],
+.inline-actions[hidden] {
   display: none;
 }
 

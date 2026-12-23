@@ -215,6 +215,7 @@ Static-analysis-verified protocol specification for Sony Tandem V2 (`TABLE_SET_2
   - Payload (5B): `F8 03 02 00 20`
   - Checksum: `(0x0C + 0x00 + 0x05 + 0xF8 + 0x03 + 0x02 + 0x00 + 0x20) & 0xFF = 0x2E`
   - Frame: `3E 0C 00 00 00 00 05 F8 03 02 00 20 2E 3C`
+- **Firmware constraint (WF-1000XM5 FW 6.1.0):** `PLAYBACK_CONTROL` (`0x20`) is the only preset that includes `LONG_PRESS_THEN_ACTIVATE -> VOICE_RECOGNITION` (`0x30`). While `VOICE_ASSISTANT_SETTINGS` (`SystemInquiredType = 0x04`, `FunctionType = 0xF4`) is active (`!= 0xFF`), the WF-1000XM5 firmware rejects any `F8 03` pair where neither side is assigned to `PLAYBACK_CONTROL`, echoing back the previous presets in `F9 03`. Sending `SYSTEM_SET_PARAM [0x04]` with `VoiceAssistant.NO_FUNCTION` (`F8 04 FF`, verified in `eo0.e2$b.h` / `fo0.i.a`) disables Voice Assistant and allows assigning both earbuds freely.
 
 ---
 
@@ -278,27 +279,35 @@ Bytes 2..18: 17-byte ASCII MAC address ("AA:BB:CC:DD:EE:FF")
 
 ---
 
-## 6. Eartip Fit Test (`EARPIECE_SELECTION = 0x07`, Table 1 `0x0C`)
+## 6. Eartip Fit Test (`WEARING_STATUS_DETECTOR = 0x06`, Table 1 `0x0C`)
 
-- **Enter / Exit Fit Test Mode (`SYSTEM_SET_STATUS = 0xF4`)**:
+Advertised via `FunctionType.WEARING_STATUS_DETECTOR = 0xF6` (verified in `eo0.k2$b`, `eo0.f2$b`, `eo0.y$b`, `eo0.w0$b` in `apks/base.apk`).
+
+- **Enter / Exit Fit Test Mode (`SYSTEM_SET_STATUS = 0xF4`, `eo0.k2`)**:
   ```text
   Byte 0: 0xF4
-  Byte 1: 0x07 (EARPIECE_SELECTION)
+  Byte 1: 0x06 (WEARING_STATUS_DETECTOR)
   Byte 2: EarpieceFittingDetectionModeStatus (0x00 = MODE_OUT, 0x01 = MODE_IN)
   Byte 3: numSelectedEarpieces (uint8, e.g., 1)
   ```
-- **Start / Cancel Measurement (`SYSTEM_SET_PARAM = 0xF8`)**:
+- **Mode Status Notification (`SYSTEM_NTFY_STATUS = 0xF5` / `SYSTEM_RET_STATUS = 0xF3`, `eo0.h0` / `fo0.l`)**:
+  - `Byte 2`: `CommonStatus` (`0x00=ENABLE`, `0x01=DISABLE`)
+  - `Byte 3`: `EarpieceFittingDetectionModeStatus` (`0x00=MODE_OUT`, `0x01=MODE_IN`)
+  - `Byte 4`: `numSelectedEarpieces` (uint8)
+  - `Byte 5`: `EarpieceFittingDetectionModeResultCode` (`0x00=NO_ERROR`, `0x01=FORCEFULLY_CHANGED_FROM_ACC_BY_GENERAL_ERROR`)
+- **Start / Cancel Measurement (`SYSTEM_SET_PARAM = 0xF8`, `eo0.f2`)**:
   ```text
   Byte 0: 0xF8
-  Byte 1: 0x07 (EARPIECE_SELECTION)
+  Byte 1: 0x06 (WEARING_STATUS_DETECTOR)
   Byte 2: EarpieceFittingDetectionOperation (0x00=DETECTION_START, 0x01=DETECTION_CANCEL, 0x02=DETECTION_START_FORCEFUL)
   Byte 3: detectionIndex (uint8, e.g., 0)
   Byte 4: EarpieceSeries (0x00=OTHER, 0x01=POLYURETHANE, 0x02=HYBRID, 0x03=SOFT_FITTING, 0xFF=NOT_DETERMINED)
   Byte 5: EarpieceSize (0x00=SS, 0x01=S, 0x02=M, 0x03=L, 0x04=LL, 0xFF=NOT_DETERMINED)
   ```
-- **Progress Notification (`SYSTEM_NTFY_PARAM = 0xF9` / `SYSTEM_RET_PARAM = 0xF7`, `eo0.y`)**:
+- **Progress Notification (`SYSTEM_NTFY_PARAM = 0xF9` / `SYSTEM_RET_PARAM = 0xF7`, `eo0.y` / `fo0.j`)**:
   - `Byte 2`: `EarpieceFittingDetectionOperationStatus` (`0x00=NOT_STARTED`, `0x01=STARTED`, `0x02=COMPLETED_SUCCESSFULLY`, `0x03=COMPLETED_UNSUCCESSFULLY`).
-- **Result Notification (`SYSTEM_NTFY_EXT_PARAM = 0xFD` / `SYSTEM_RET_EXT_PARAM = 0xFB`, `eo0.l` / `eo0.w0`)**:
+  - `Byte 3`: `EarpieceFittingDetectionOperationErrorCode` (`0x00=NO_ERROR`, `0x01=LEFT_CONNECTION_ERROR`, `0x02=RIGHT_CONNECTION_ERROR`, `0x03=FUNCTION_UNAVAILABLE_ERROR`, `0x04=LEFT_FITTING_ERROR`, `0x05=RIGHT_FITTING_ERROR`, `0x06=BOTH_FITTING_ERROR`, `0x07=MEASURING_ERROR`).
+- **Result Notification (`SYSTEM_NTFY_EXT_PARAM = 0xFD` / `SYSTEM_RET_EXT_PARAM = 0xFB`, `eo0.l` / `eo0.w0` / `fo0.f`)**:
   - `Byte 2`: Left `EarpieceFittingDetectionResult` (`0x00 = GOOD` / Airtight, `0x01 = POOR` / Air leak detected).
   - `Byte 3`: Right `EarpieceFittingDetectionResult` (`0x00 = GOOD`, `0x01 = POOR`).
 

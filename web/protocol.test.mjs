@@ -38,6 +38,7 @@ import {
   PowerInquiredType,
   PriorMode,
   SystemInquiredType,
+  VoiceAssistant,
   VoiceGuidanceInquiredType,
   buildGetAudioParamPayload,
   buildGetCommonStatusPayload,
@@ -55,6 +56,7 @@ import {
   buildGetSystemCapabilityPayload,
   buildGetSystemExtParamPayload,
   buildGetSystemParamPayload,
+  buildGetSystemStatusPayload,
   buildGetVoiceGuidanceParamPayload,
   buildPeripheralActionPayload,
   buildPowerOffPayload,
@@ -69,6 +71,7 @@ import {
   buildSetSpeakToChatExtParamPayload,
   buildSetSpeakToChatParamPayload,
   buildSetUpscalingPayload,
+  buildSetVoiceAssistantPayload,
   buildSetVoiceGuidanceOnOffPayload,
   buildSetVoiceGuidanceVolumePayload,
   buildSetWearDetectionPayload,
@@ -81,10 +84,12 @@ import {
   getEqPresetLabel,
   parseAssignableCapabilityPayload,
   parseAssignableParamPayload,
+  parseAssignableStatusPayload,
   parseAutoPowerOffPayload,
   parseCodecStatusPayload,
   parseConnectionModePayload,
   parseDeviceInfoPayload,
+  parseEarpieceModeStatusPayload,
   parseEarpieceOperationStatusPayload,
   parseEarpieceResultPayload,
   parseEqCapabilityPayload,
@@ -98,6 +103,7 @@ import {
   parseSpeakToChatParamPayload,
   parseSupportFunctionPayload,
   parseUpscalingPayload,
+  parseVoiceAssistantPayload,
   parseVoiceGuidanceOnOffPayload,
   parseVoiceGuidanceVolumePayload,
   parseWearDetectionPayload,
@@ -359,7 +365,12 @@ test('3. Equalizer (EQEBB_*) capability, extended info, and param round-trip', (
 
 test('4. Assignable Touch / Button Controls (SYSTEM_*)', () => {
   assert.equal(toHex(buildGetSystemCapabilityPayload(SystemInquiredType.ASSIGNABLE_SETTINGS)), 'F0 03');
+  assert.equal(toHex(buildGetSystemStatusPayload(SystemInquiredType.ASSIGNABLE_SETTINGS)), 'F2 03');
   assert.equal(toHex(buildGetSystemParamPayload(SystemInquiredType.ASSIGNABLE_SETTINGS)), 'F6 03');
+
+  // Status: Left ENABLE (0x00), Right DISABLE (0x01)
+  const assignStatus = parseAssignableStatusPayload(fromHex('F3 03 02 00 01'));
+  assert.deepEqual(assignStatus.enabled, [true, false]);
 
   // Capability: 2 keys (Left=0x00, Right=0x01), Touch Sensor (0x00), 2 presets each
   const capPayload = fromHex(
@@ -380,6 +391,18 @@ test('4. Assignable Touch / Button Controls (SYSTEM_*)', () => {
   const { frame } = roundTripFrame(DataType.DATA_MDR, 1, setAssign);
   assert.deepEqual(parseAssignableParamPayload(frame.payload).presets, [0x00, 0x10]);
   assert.match(describeFrame(frame), /Ambient Sound Control, Volume Control/);
+
+  // Voice Assistant Settings (0x04): Disable (0xFF) vs Voice Recognition (0x30)
+  const disableVa = buildSetVoiceAssistantPayload(VoiceAssistant.NO_FUNCTION);
+  assert.equal(toHex(disableVa), 'F8 04 FF');
+  assert.equal(parseVoiceAssistantPayload(disableVa).enabled, false);
+  const { frame: vaFrame } = roundTripFrame(
+    DataType.DATA_MDR,
+    0,
+    buildSetVoiceAssistantPayload(VoiceAssistant.VOICE_RECOGNITION)
+  );
+  assert.equal(parseVoiceAssistantPayload(vaFrame.payload).enabled, true);
+  assert.match(describeFrame(vaFrame), /VOICE_ASSISTANT=Voice Recognition/);
 });
 
 test('5. Device Switching & Multipoint (Table 2, DATA_MDR_NO2 = 0x0E)', () => {
@@ -446,22 +469,26 @@ test('5. Device Switching & Multipoint (Table 2, DATA_MDR_NO2 = 0x0E)', () => {
   assert.ok(toHex(switchWire).includes('3D 2C'), '0x3C opcode must be escaped as 3D 2C on wire');
 });
 
-test('6. Eartip Fit Test (EARPIECE_SELECTION = 0x07)', () => {
-  assert.equal(toHex(buildSetEarpieceModePayload(true, 1)), 'F4 07 01 01');
-  assert.equal(toHex(buildSetEarpieceModePayload(false, 1)), 'F4 07 00 01');
+test('6. Eartip Fit Test (WEARING_STATUS_DETECTOR = 0x06)', () => {
+  assert.equal(toHex(buildSetEarpieceModePayload(true, 1)), 'F4 06 01 01');
+  assert.equal(toHex(buildSetEarpieceModePayload(false, 1)), 'F4 06 00 01');
+
+  const modeStatus = parseEarpieceModeStatusPayload(fromHex('F5 06 00 01 01 00'));
+  assert.deepEqual(modeStatus, { enabled: true, modeIn: true, numSelected: 1, resultCode: 0 });
 
   const startOp = buildSetEarpieceOperationPayload({
     operation: EarpieceOperation.DETECTION_START,
     index: 0,
     series: EarpieceSeries.POLYURETHANE,
-    size: EarpieceSize.M,
+    size: EarpieceSize.NOT_DETERMINED,
   });
-  assert.equal(toHex(startOp), 'F8 07 00 00 01 02');
+  assert.equal(toHex(startOp), 'F8 06 00 00 01 FF');
 
-  const progress = parseEarpieceOperationStatusPayload(fromHex('F9 07 01'));
+  const progress = parseEarpieceOperationStatusPayload(fromHex('F9 06 01 00'));
   assert.equal(progress.status, EarpieceOperationStatus.STARTED);
+  assert.equal(progress.errorCode, 0);
 
-  const resultFrame = roundTripFrame(DataType.DATA_MDR, 1, fromHex('FD 07 00 01')).frame;
+  const resultFrame = roundTripFrame(DataType.DATA_MDR, 1, fromHex('FD 06 00 01')).frame;
   const result = parseEarpieceResultPayload(resultFrame.payload);
   assert.equal(result.left, EarpieceResult.GOOD);
   assert.equal(result.right, EarpieceResult.POOR);

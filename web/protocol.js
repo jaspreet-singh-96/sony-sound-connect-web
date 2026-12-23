@@ -188,6 +188,7 @@ export const FunctionTypeTable1 = Object.freeze({
   PLAYBACK_CONTROL_BY_WEARING: 0xf1,
   SMART_TALKING_MODE_TYPE1: 0xf2,
   ASSIGNABLE_SETTING: 0xf3,
+  VOICE_ASSISTANT_SETTINGS: 0xf4,
   WEARING_STATUS_DETECTOR: 0xf6,
   EARPIECE_SELECTION: 0xf7,
   SMART_TALKING_MODE_TYPE2: 0xfc,
@@ -674,6 +675,33 @@ export const EarpieceOperationStatus = Object.freeze({
   COMPLETED_UNSUCCESSFULLY: 0x03,
 });
 
+export const EarpieceOperationErrorCode = Object.freeze({
+  NO_ERROR: 0x00,
+  LEFT_CONNECTION_ERROR: 0x01,
+  RIGHT_CONNECTION_ERROR: 0x02,
+  FUNCTION_UNAVAILABLE_ERROR: 0x03,
+  LEFT_FITTING_ERROR: 0x04,
+  RIGHT_FITTING_ERROR: 0x05,
+  BOTH_FITTING_ERROR: 0x06,
+  MEASURING_ERROR: 0x07,
+});
+
+export const EARPIECE_ERROR_MESSAGES = Object.freeze({
+  0x00: 'No error',
+  0x01: 'Left earbud is not connected.',
+  0x02: 'Right earbud is not connected.',
+  0x03: 'Fit test is currently unavailable (check that no call or incompatible mode is active).',
+  0x04: 'Left earbud is not properly worn in ear.',
+  0x05: 'Right earbud is not properly worn in ear.',
+  0x06: 'Both earbuds must be worn in your ears.',
+  0x07: 'Measurement failed due to noise or movement — try again in a quiet environment.',
+});
+
+export const EarpieceModeResultCode = Object.freeze({
+  NO_ERROR: 0x00,
+  FORCEFULLY_CHANGED_FROM_ACC_BY_GENERAL_ERROR: 0x01,
+});
+
 export const EarpieceResult = Object.freeze({
   GOOD: 0x00,
   POOR: 0x01,
@@ -707,6 +735,26 @@ export const ModeOutTime = Object.freeze({
   MID: 0x01,
   SLOW: 0x02,
   NONE: 0x03,
+});
+
+export const VoiceAssistant = Object.freeze({
+  VOICE_RECOGNITION: 0x30,
+  GOOGLE_ASSISTANT: 0x31,
+  AMAZON_ALEXA: 0x32,
+  TENCENT_XIAOWEI: 0x33,
+  SONY_VOICE_ASSISTANT: 0x34,
+  ENABLED_IN_OTHER_DEVICE: 0x3f,
+  NO_FUNCTION: 0xff,
+});
+
+export const VOICE_ASSISTANT_LABELS = Object.freeze({
+  0x30: 'Voice Recognition (Phone Assistant)',
+  0x31: 'Google Assistant',
+  0x32: 'Amazon Alexa',
+  0x33: 'Tencent Xiaowei',
+  0x34: 'Sony Voice Assistant',
+  0x3f: 'Enabled on Another Device',
+  0xff: 'Disabled',
 });
 
 /* ── Audio Quality, Power & Table 2 Peripheral / Voice Guidance Enums ─────── */
@@ -1337,6 +1385,10 @@ export function buildGetSystemCapabilityPayload(inquiredType) {
   return new Uint8Array([Command.SYSTEM_GET_CAPABILITY, inquiredType & 0xff]);
 }
 
+export function buildGetSystemStatusPayload(inquiredType) {
+  return new Uint8Array([Command.SYSTEM_GET_STATUS, inquiredType & 0xff]);
+}
+
 export function buildGetSystemParamPayload(inquiredType) {
   return new Uint8Array([Command.SYSTEM_GET_PARAM, inquiredType & 0xff]);
 }
@@ -1412,6 +1464,27 @@ export function buildSetAssignableParamPayload(
     out[3 + i] = presets[i] & 0xff;
   }
   return out;
+}
+
+export function parseAssignableStatusPayload(payload) {
+  if (!payload || payload.length < 4) return null;
+  const cmd = payload[0];
+  if (cmd !== Command.SYSTEM_RET_STATUS && cmd !== Command.SYSTEM_NTFY_STATUS) {
+    return null;
+  }
+  const inquiredType = payload[1];
+  if (
+    inquiredType !== SystemInquiredType.ASSIGNABLE_SETTINGS &&
+    inquiredType !== SystemInquiredType.ASSIGNABLE_SETTINGS_WITH_LIMITATION
+  ) {
+    return null;
+  }
+  const count = payload[2];
+  const enabled = [];
+  for (let i = 0; i < count && 3 + i < payload.length; i++) {
+    enabled.push(payload[3 + i] === EnableDisable.ENABLE);
+  }
+  return { command: cmd, inquiredType, enabled };
 }
 
 export function parseAssignableParamPayload(payload) {
@@ -1570,12 +1643,12 @@ export function buildSourceSwitchPayload(mac) {
   return out;
 }
 
-/* ── 6. Eartip Fit Test (EARPIECE_SELECTION = 0x07) ───────────────────────── */
+/* ── 6. Eartip Fit Test (WEARING_STATUS_DETECTOR = 0x06) ──────────────────── */
 
 export function buildSetEarpieceModePayload(enter, numSelected = 1) {
   return new Uint8Array([
     Command.SYSTEM_SET_STATUS,
-    SystemInquiredType.EARPIECE_SELECTION,
+    SystemInquiredType.WEARING_STATUS_DETECTOR,
     enter ? EarpieceModeStatus.MODE_IN : EarpieceModeStatus.MODE_OUT,
     numSelected & 0xff,
   ]);
@@ -1585,11 +1658,11 @@ export function buildSetEarpieceOperationPayload({
   operation,
   index = 0,
   series = EarpieceSeries.POLYURETHANE,
-  size = EarpieceSize.M,
+  size = EarpieceSize.NOT_DETERMINED,
 }) {
   return new Uint8Array([
     Command.SYSTEM_SET_PARAM,
-    SystemInquiredType.EARPIECE_SELECTION,
+    SystemInquiredType.WEARING_STATUS_DETECTOR,
     operation & 0xff,
     index & 0xff,
     series & 0xff,
@@ -1597,11 +1670,24 @@ export function buildSetEarpieceOperationPayload({
   ]);
 }
 
+export function parseEarpieceModeStatusPayload(payload) {
+  if (!payload || payload.length < 6) return null;
+  const cmd = payload[0];
+  if (cmd !== Command.SYSTEM_RET_STATUS && cmd !== Command.SYSTEM_NTFY_STATUS) return null;
+  if (payload[1] !== SystemInquiredType.WEARING_STATUS_DETECTOR) return null;
+  return {
+    enabled: payload[2] === EnableDisable.ENABLE,
+    modeIn: payload[3] === EarpieceModeStatus.MODE_IN,
+    numSelected: payload[4],
+    resultCode: payload[5],
+  };
+}
+
 export function parseEarpieceOperationStatusPayload(payload) {
   if (!payload || payload.length < 3) return null;
   const cmd = payload[0];
   if (cmd !== Command.SYSTEM_RET_PARAM && cmd !== Command.SYSTEM_NTFY_PARAM) return null;
-  if (payload[1] !== SystemInquiredType.EARPIECE_SELECTION) return null;
+  if (payload[1] !== SystemInquiredType.WEARING_STATUS_DETECTOR) return null;
   return {
     status: payload[2],
     errorCode: payload.length > 3 ? payload[3] : 0,
@@ -1612,7 +1698,7 @@ export function parseEarpieceResultPayload(payload) {
   if (!payload || payload.length < 4) return null;
   const cmd = payload[0];
   if (cmd !== Command.SYSTEM_RET_EXT_PARAM && cmd !== Command.SYSTEM_NTFY_EXT_PARAM) return null;
-  if (payload[1] !== SystemInquiredType.EARPIECE_SELECTION) return null;
+  if (payload[1] !== SystemInquiredType.WEARING_STATUS_DETECTOR) return null;
   return {
     left: payload[2],
     right: payload[3],
@@ -1622,6 +1708,34 @@ export function parseEarpieceResultPayload(payload) {
 }
 
 /* ── 7. Quick-Win Settings ────────────────────────────────────────────────── */
+
+export function buildSetVoiceAssistantPayload(voiceAssistant) {
+  return new Uint8Array([
+    Command.SYSTEM_SET_PARAM,
+    SystemInquiredType.VOICE_ASSISTANT_SETTINGS,
+    voiceAssistant & 0xff,
+  ]);
+}
+
+export function parseVoiceAssistantPayload(payload) {
+  if (!payload || payload.length < 3) return null;
+  const cmd = payload[0];
+  if (
+    cmd !== Command.SYSTEM_RET_PARAM &&
+    cmd !== Command.SYSTEM_SET_PARAM &&
+    cmd !== Command.SYSTEM_NTFY_PARAM
+  ) {
+    return null;
+  }
+  if (payload[1] !== SystemInquiredType.VOICE_ASSISTANT_SETTINGS) return null;
+  const voiceAssistant = payload[2];
+  return {
+    command: cmd,
+    voiceAssistant,
+    enabled: voiceAssistant !== VoiceAssistant.NO_FUNCTION,
+    label: VOICE_ASSISTANT_LABELS[voiceAssistant] || hexByte(voiceAssistant),
+  };
+}
 
 export function buildSetSpeakToChatParamPayload({
   inquiredType = SystemInquiredType.SMART_TALKING_MODE_TYPE2,
@@ -1966,13 +2080,31 @@ export function describeFrame(frame) {
       return `${cmdName} preset=${presetName} bands=[${eq.bandSteps.join(',')}]`;
     }
 
+    const assignStatus = parseAssignableStatusPayload(payload);
+    if (assignStatus) {
+      return `${cmdName} ASSIGN_STATUS=[${assignStatus.enabled.map((e) => (e ? 'EN' : 'DIS')).join(', ')}]`;
+    }
+
     const assign = parseAssignableParamPayload(payload);
     if (assign) {
       return `${cmdName} ASSIGN=[${assign.presets.map((p) => ASSIGNABLE_PRESET_LABELS[p] || hexByte(p)).join(', ')}]`;
     }
 
+    const earMode = parseEarpieceModeStatusPayload(payload);
+    if (earMode) {
+      return `${cmdName} EARTIP_MODE=${earMode.modeIn ? 'IN' : 'OUT'} (${earMode.enabled ? 'EN' : 'DIS'}, rc=${hexByte(earMode.resultCode)})`;
+    }
+
+    const earOp = parseEarpieceOperationStatusPayload(payload);
+    if (earOp) {
+      return `${cmdName} EARTIP_OP status=${hexByte(earOp.status)} err=${hexByte(earOp.errorCode)}`;
+    }
+
     const stc = parseSpeakToChatParamPayload(payload);
     if (stc) return `${cmdName} SPEAK_TO_CHAT=${stc.enabled ? 'ON' : 'OFF'}`;
+
+    const va = parseVoiceAssistantPayload(payload);
+    if (va) return `${cmdName} VOICE_ASSISTANT=${va.label}`;
 
     const connMode = parseConnectionModePayload(payload);
     if (connMode) {

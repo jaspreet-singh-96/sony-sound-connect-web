@@ -12,8 +12,10 @@ import {
   DataType,
   DetectSensitivity,
   DeviceInfoType,
+  EARPIECE_ERROR_MESSAGES,
   EQ_PRESET_DESCRIPTIONS,
   EQ_PRESET_LABELS,
+  EarpieceModeResultCode,
   EarpieceOperation,
   EarpieceOperationStatus,
   EarpieceSeries,
@@ -31,6 +33,7 @@ import {
   PowerInquiredType,
   PriorMode,
   SystemInquiredType,
+  VoiceAssistant,
   VoiceGuidanceInquiredType,
   buildGetAudioParamPayload,
   buildGetCommonStatusPayload,
@@ -48,6 +51,7 @@ import {
   buildGetSystemCapabilityPayload,
   buildGetSystemExtParamPayload,
   buildGetSystemParamPayload,
+  buildGetSystemStatusPayload,
   buildGetVoiceGuidanceParamPayload,
   buildPeripheralActionPayload,
   buildPowerOffPayload,
@@ -62,6 +66,7 @@ import {
   buildSetSpeakToChatExtParamPayload,
   buildSetSpeakToChatParamPayload,
   buildSetUpscalingPayload,
+  buildSetVoiceAssistantPayload,
   buildSetVoiceGuidanceOnOffPayload,
   buildSetVoiceGuidanceVolumePayload,
   buildSetWearDetectionPayload,
@@ -72,10 +77,12 @@ import {
   hexByte,
   parseAssignableCapabilityPayload,
   parseAssignableParamPayload,
+  parseAssignableStatusPayload,
   parseAutoPowerOffPayload,
   parseCodecStatusPayload,
   parseConnectionModePayload,
   parseDeviceInfoPayload,
+  parseEarpieceModeStatusPayload,
   parseEarpieceOperationStatusPayload,
   parseEarpieceResultPayload,
   parseEqCapabilityPayload,
@@ -89,6 +96,7 @@ import {
   parseSpeakToChatParamPayload,
   parseSupportFunctionPayload,
   parseUpscalingPayload,
+  parseVoiceAssistantPayload,
   parseVoiceGuidanceOnOffPayload,
   parseVoiceGuidanceVolumePayload,
   parseWearDetectionPayload,
@@ -183,6 +191,9 @@ const dom = {
   // Controls (Assignable + Eartip)
   assignableSection: document.getElementById('assignable-section'),
   assignableKeysContainer: document.getElementById('assignable-keys-container'),
+  assignableNotice: document.getElementById('assignable-notice'),
+  assignableVaAction: document.getElementById('assignable-va-action'),
+  assignableDisableVaBtn: document.getElementById('assignable-disable-va-btn'),
   eartipSection: document.getElementById('eartip-section'),
   eartipStartBtn: document.getElementById('eartip-start-btn'),
   eartipCancelBtn: document.getElementById('eartip-cancel-btn'),
@@ -298,7 +309,14 @@ const state = {
     inquiredType: SystemInquiredType.ASSIGNABLE_SETTINGS,
     keys: [],
     presets: [],
+    enabled: [],
+    pendingPresets: null,
+    rejectedPresets: null,
+    notice: '',
   },
+
+  // Voice Assistant (SYSTEM 0x04)
+  voiceAssistant: null,
 
   // Eartip Fit Test
   eartip: {
@@ -950,13 +968,79 @@ function handleTable1Payload(payload) {
     return;
   }
 
+  // 9b. System Status (Assignable Settings Enable/Disable & Eartip Fit Test Mode)
+  if (opcode === Command.SYSTEM_RET_STATUS || opcode === Command.SYSTEM_NTFY_STATUS) {
+    const assignStatus = parseAssignableStatusPayload(payload);
+    if (assignStatus) {
+      state.assignable.inquiredType = assignStatus.inquiredType;
+      state.assignable.enabled = assignStatus.enabled;
+      if (assignStatus.enabled.some((en) => !en)) {
+        state.assignable.notice =
+          'One or more touch sensors are currently locked by the headphones (make sure both earbuds are out of the case and connected).';
+      } else if (state.assignable.notice.includes('locked')) {
+        state.assignable.notice = '';
+      }
+      renderAssignableControls();
+      return;
+    }
+
+    const earMode = parseEarpieceModeStatusPayload(payload);
+    if (earMode) {
+      if (earMode.resultCode !== EarpieceModeResultCode.NO_ERROR) {
+        state.eartip.running = false;
+        state.eartip.statusText =
+          'Headphones exited fit test mode due to a general error. Make sure both earbuds are worn and idle.';
+        renderUI();
+      } else if (!earMode.modeIn && state.eartip.running) {
+        state.eartip.running = false;
+        state.eartip.statusText = 'Fit test mode exited by headphones.';
+        renderUI();
+      }
+    }
+    return;
+  }
+
   // 10. System Param (Assignable, Wear Detection, Speak-to-Chat, Eartip Progress)
   if (opcode === Command.SYSTEM_RET_PARAM || opcode === Command.SYSTEM_NTFY_PARAM) {
     const assign = parseAssignableParamPayload(payload);
     if (assign) {
       state.assignable.inquiredType = assign.inquiredType;
+      const pending = state.assignable.pendingPresets;
+      if (pending && opcode === Command.SYSTEM_NTFY_PARAM) {
+        const reverted =
+          pending.length === assign.presets.length &&
+          pending.some((p, i) => p !== assign.presets[i]);
+        state.assignable.pendingPresets = null;
+        if (reverted) {
+          const vaBlocking =
+            supportsT1(FunctionTypeTable1.VOICE_ASSISTANT_SETTINGS) &&
+            state.voiceAssistant !== VoiceAssistant.NO_FUNCTION;
+          state.assignable.rejectedPresets = vaBlocking ? pending.slice() : null;
+          state.assignable.notice = vaBlocking
+            ? 'Voice Assistant is enabled and requires Playback Control on at least one earbud. Disable Voice Assistant to assign both sides freely.'
+            : 'Headphones rejected that touch assignment and restored the previous setting. Ensure both earbuds are out of the case and try a different preset.';
+          appendLog(
+            'SYS',
+            `Assignable preset change rejected by device (reverted to [${assign.presets.map(hexByte).join(', ')}])`
+          );
+        } else {
+          state.assignable.rejectedPresets = null;
+          state.assignable.notice = '';
+        }
+      }
       state.assignable.presets = assign.presets;
       renderAssignableControls();
+      return;
+    }
+
+    const va = parseVoiceAssistantPayload(payload);
+    if (va) {
+      state.voiceAssistant = va.voiceAssistant;
+      if (!va.enabled && state.assignable.rejectedPresets) {
+        state.assignable.rejectedPresets = null;
+        state.assignable.notice = '';
+        renderAssignableControls();
+      }
       return;
     }
 
@@ -1083,7 +1167,10 @@ function handleEarpieceStatusUpdate({ status, errorCode }) {
     state.eartip.statusText = 'Measurement complete — waiting for seal results…';
   } else if (status === EarpieceOperationStatus.COMPLETED_UNSUCCESSFULLY) {
     state.eartip.running = false;
-    state.eartip.statusText = `Fit test could not complete (code ${hexByte(errorCode)}). Ensure both earbuds are worn.`;
+    const reason =
+      EARPIECE_ERROR_MESSAGES[errorCode] ||
+      `Ensure both earbuds are worn (code ${hexByte(errorCode)}).`;
+    state.eartip.statusText = `Fit test could not complete: ${reason}`;
     session.sendMdrCommand(buildSetEarpieceModePayload(false, 1)).catch(() => {});
   } else if (status === EarpieceOperationStatus.NOT_STARTED) {
     state.eartip.running = false;
@@ -1256,7 +1343,12 @@ async function queryAllSupportedStates() {
       : SystemInquiredType.ASSIGNABLE_SETTINGS;
     state.assignable.inquiredType = assignType;
     await safeSend(buildGetSystemCapabilityPayload(assignType));
+    await safeSend(buildGetSystemStatusPayload(assignType));
     await safeSend(buildGetSystemParamPayload(assignType));
+  }
+
+  if (supportsT1(FunctionTypeTable1.VOICE_ASSISTANT_SETTINGS)) {
+    await safeSend(buildGetSystemParamPayload(SystemInquiredType.VOICE_ASSISTANT_SETTINGS));
   }
 
   // 6. Speak-to-Chat
@@ -1667,7 +1759,8 @@ function renderAssignableControls() {
     const select = document.createElement('select');
     select.id = `assign-key-${idx}`;
     select.className = 'select-input';
-    select.disabled = !connected;
+    const keyEnabled = state.assignable.enabled[idx] !== false;
+    select.disabled = !connected || !keyEnabled;
 
     const currentPreset = state.assignable.presets[idx] ?? keyDef.defaultPreset;
     const options =
@@ -1689,6 +1782,9 @@ function renderAssignableControls() {
         kIdx === idx ? Number(select.value) : state.assignable.presets[kIdx] ?? k.defaultPreset
       );
       state.assignable.presets = nextPresets;
+      state.assignable.pendingPresets = nextPresets.slice();
+      state.assignable.rejectedPresets = null;
+      state.assignable.notice = '';
       session
         .sendMdrCommand(buildSetAssignableParamPayload(nextPresets, state.assignable.inquiredType))
         .catch((err) => appendLog('ERR', `Failed to set touch control: ${err.message}`));
@@ -1697,6 +1793,14 @@ function renderAssignableControls() {
     row.append(label, select);
     container.append(row);
   });
+
+  if (dom.assignableNotice) {
+    dom.assignableNotice.textContent = state.assignable.notice;
+    dom.assignableNotice.hidden = !state.assignable.notice;
+  }
+  if (dom.assignableVaAction) {
+    dom.assignableVaAction.hidden = !connected || !state.assignable.rejectedPresets;
+  }
 }
 
 function renderDevicesList() {
@@ -2038,7 +2142,10 @@ function renderUI() {
     FunctionTypeTable1.ASSIGNABLE_SETTING,
     FunctionTypeTable1.ASSIGNABLE_SETTING_WITH_LIMITATION
   );
-  const eartipSupported = supportsT1(FunctionTypeTable1.EARPIECE_SELECTION);
+  const eartipSupported = supportsT1(
+    FunctionTypeTable1.WEARING_STATUS_DETECTOR,
+    FunctionTypeTable1.EARPIECE_SELECTION
+  );
   dom.assignableSection.hidden = connected && !assignSupported;
   dom.eartipSection.hidden = connected && !eartipSupported;
   dom.controlsUnsupported.hidden = !connected || assignSupported || eartipSupported;
@@ -2452,6 +2559,36 @@ dom.refreshDevicesBtn.addEventListener('click', async () => {
   );
 });
 
+// Assignable Settings: Disable Voice Assistant & Re-apply Listener
+dom.assignableDisableVaBtn?.addEventListener('click', async () => {
+  if (!session.isConnected || !state.assignable.rejectedPresets) return;
+  const targetPresets = state.assignable.rejectedPresets.slice();
+  state.assignable.rejectedPresets = null;
+  state.assignable.notice = 'Disabling Voice Assistant and applying touch assignment…';
+  renderAssignableControls();
+
+  try {
+    const waitVaOff = session.waitForFrame(
+      (f) =>
+        f.dataType === DataType.DATA_MDR &&
+        f.payload?.[0] === Command.SYSTEM_NTFY_PARAM &&
+        f.payload?.[1] === SystemInquiredType.VOICE_ASSISTANT_SETTINGS,
+      700
+    );
+    await session.sendMdrCommand(buildSetVoiceAssistantPayload(VoiceAssistant.NO_FUNCTION));
+    await waitVaOff;
+    state.voiceAssistant = VoiceAssistant.NO_FUNCTION;
+    state.assignable.presets = targetPresets;
+    state.assignable.pendingPresets = targetPresets.slice();
+    await session.sendMdrCommand(
+      buildSetAssignableParamPayload(targetPresets, state.assignable.inquiredType)
+    );
+  } catch (err) {
+    state.assignable.notice = `Failed to disable Voice Assistant: ${err.message}`;
+    renderAssignableControls();
+  }
+});
+
 // Eartip Fit Test Listeners
 dom.eartipStartBtn.addEventListener('click', async () => {
   if (!session.isConnected) return;
@@ -2462,13 +2599,31 @@ dom.eartipStartBtn.addEventListener('click', async () => {
   renderUI();
 
   try {
+    const waitModeIn = session.waitForFrame(
+      (f) =>
+        f.dataType === DataType.DATA_MDR &&
+        f.payload?.[0] === Command.SYSTEM_NTFY_STATUS &&
+        f.payload?.[1] === SystemInquiredType.WEARING_STATUS_DETECTOR,
+      1200
+    );
     await session.sendMdrCommand(buildSetEarpieceModePayload(true, 1));
+    const modeFrame = await waitModeIn;
+    if (modeFrame) {
+      const modeStatus = parseEarpieceModeStatusPayload(modeFrame.payload);
+      if (modeStatus && (!modeStatus.modeIn || modeStatus.resultCode !== EarpieceModeResultCode.NO_ERROR)) {
+        state.eartip.running = false;
+        state.eartip.statusText =
+          'Could not enter fit test mode. Ensure both earbuds are worn in your ears and no call is active.';
+        renderUI();
+        return;
+      }
+    }
     await session.sendMdrCommand(
       buildSetEarpieceOperationPayload({
         operation: EarpieceOperation.DETECTION_START,
         index: 0,
         series: EarpieceSeries.POLYURETHANE,
-        size: EarpieceSize.M,
+        size: EarpieceSize.NOT_DETERMINED,
       })
     );
   } catch (err) {
@@ -2490,7 +2645,7 @@ dom.eartipCancelBtn.addEventListener('click', async () => {
         operation: EarpieceOperation.DETECTION_CANCEL,
         index: 0,
         series: EarpieceSeries.POLYURETHANE,
-        size: EarpieceSize.M,
+        size: EarpieceSize.NOT_DETERMINED,
       })
     );
     await session.sendMdrCommand(buildSetEarpieceModePayload(false, 1));

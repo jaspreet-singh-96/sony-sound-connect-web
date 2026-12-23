@@ -10,8 +10,8 @@ A zero-dependency browser controller for Sony Bluetooth headphones and earbuds o
 - **Noise Canceling & Ambient Sound** — ANC / Ambient Sound / Off switching, Ambient Sound level slider (1–20), **Focus on Voice**, and **Auto Ambient Sound** (`0x19` Noise Adaptive sensitivity)
 - **Equalizer (`EQEBB_*`)** — Supports all 59 Sony Sound Connect presets (Sound Profiles, Genre, Tone/10-band, Gaming/FPS, Custom 1–5, and dynamic Creators' EQ), automatically filtered to only the presets supported by the connected device via `EQEBB_RET_CAPABILITY`, plus **Clear Bass** and interactive frequency band sliders
 - **Device Switching & Multipoint (`PERIPHERAL_*`, Table 2 `0x0E`)** — View paired and connected Bluetooth devices, see the active audio source, **Play Here** (source switch), **Connect / Disconnect / Unpair**, toggle **Multipoint**, and enter **Pairing Mode**
-- **Touch / Button Controls (`ASSIGNABLE_SETTING`)** — Customize Left/Right earbud touch sensors or headphone buttons dynamically from device capability
-- **Eartip Fit Test (`EARPIECE_SELECTION`)** — Interactive airtightness test with Start/Cancel controls and Left/Right seal results
+- **Touch / Button Controls (`ASSIGNABLE_SETTING`)** — Customize Left/Right earbud touch sensors or headphone buttons dynamically from device capability, with per-side status sync and one-click **Disable Voice Assistant & Apply** when Voice Assistant requires Playback Control
+- **Eartip Fit Test (`WEARING_STATUS_DETECTOR`)** — Interactive acoustic airtightness test (`0x06`) with Start/Cancel controls, Left/Right seal results, and detailed error messages
 - **Audio Quality & System Settings** — **Speak-to-Chat** (on/off, sensitivity, timeout), **DSEE Extreme**, **Bluetooth Connection Quality** (Sound Quality vs. Stable Connection), **Pause when headphones are removed**, **Auto Power Off**, **Power Off**, and **Voice Guidance** (on/off and volume)
 - **Automatic Feature Detection & Live Sync** — Reads `CONNECT_RET_SUPPORT_FUNCTION` (Table 1 `0x0C` & Table 2 `0x0E`) to show only controls supported by your model, with full bidirectional live sync and a built-in **Packet Log**
 - **Zero Dependencies** — Plain HTML, CSS, and ES modules
@@ -44,7 +44,7 @@ This controller speaks the Sony Tandem **V2** (`Table Set 2`) RFCOMM protocol ac
 
 | Model | Protocol | Status | Notes |
 | :--- | :---: | :---: | :--- |
-| **Sony WF-1000XM5** | V2 (`0x17` / `0x19`) | ✅ Verified | Tested on macOS (ANC/ASM, EQ presets, battery/codec, multipoint, controls) |
+| **Sony WF-1000XM5** | V2 (`0x17` / `0x19`) | ✅ Verified | Tested on macOS (FW 6.1.0: ANC/ASM, EQ presets, battery/codec, multipoint, touch controls, eartip fit test) |
 | **Sony WH-1000XM5** | V2 | 🧪 Needs Testing | Expected to work over V2 RFCOMM |
 | **Sony WF-1000XM4** | V2 | 🧪 Needs Testing | Expected to work (`0x16` / `0x17`) |
 | **Sony WH-1000XM4** | V2 | 🧪 Needs Testing | Expected to work (`0x16` / `0x17`) |
