@@ -53,9 +53,9 @@ body {
 }
 
 .app-shell {
-  max-width: 540px;
+  max-width: 580px;
   margin: 0 auto;
-  padding: 36px 16px 56px;
+  padding: 32px 16px 56px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -136,11 +136,158 @@ body {
   height: 22px;
 }
 
+.device-meta {
+  min-width: 0;
+}
+
+.device-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
 .device-name {
-  margin: 0 0 4px;
+  margin: 0;
   font-size: 17px;
   font-weight: 600;
   letter-spacing: -0.02em;
+}
+
+.meta-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.meta-badge[hidden],
+.telemetry-bar[hidden],
+.telemetry-pill[hidden],
+.codec-pill[hidden],
+.tab-panel[hidden],
+.empty-card[hidden] {
+  display: none;
+}
+
+/* ── Telemetry Strip (Battery & Codec) ────────────────────────────────────── */
+
+.telemetry-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 22px;
+  background: rgba(0, 0, 0, 0.22);
+  border-bottom: 1px solid var(--border);
+}
+
+.telemetry-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.telemetry-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-family: var(--font-mono);
+}
+
+.telemetry-pill[data-charging="true"] {
+  border-color: rgba(48, 209, 88, 0.35);
+  color: #6ee78f;
+}
+
+.telemetry-pill[data-low="true"] {
+  border-color: rgba(255, 69, 58, 0.4);
+  color: #ff8a82;
+}
+
+.telemetry-label {
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.telemetry-value {
+  font-weight: 600;
+}
+
+.codec-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #7cc0ff;
+  background: var(--accent-soft);
+  border: 1px solid rgba(10, 132, 255, 0.3);
+}
+
+/* ── Tab Bar ──────────────────────────────────────────────────────────────── */
+
+.tab-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 8px 22px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.tab-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 8px 6px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.tab-btn:hover:not([aria-selected="true"]) {
+  color: var(--text);
+  background: var(--surface-subtle);
+}
+
+.tab-btn[aria-selected="true"] {
+  background: var(--surface-elevated);
+  color: var(--text);
+  border-color: var(--border-strong);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.tab-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .status-row {
@@ -262,6 +409,17 @@ body {
   border-color: var(--border-strong);
 }
 
+.btn-danger {
+  background: var(--danger-soft);
+  border-color: rgba(255, 69, 58, 0.35);
+  color: #ff8a82;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: rgba(255, 69, 58, 0.28);
+  border-color: rgba(255, 69, 58, 0.55);
+}
+
 .btn-sm {
   min-block-size: 28px;
   padding: 4px 10px;
@@ -304,6 +462,14 @@ body {
   background: rgba(0, 0, 0, 0.32);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
+}
+
+.segmented-control--2col {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.segmented-control--4col {
+  grid-template-columns: repeat(4, 1fr);
 }
 
 .segment-btn {
@@ -359,8 +525,265 @@ body {
 }
 
 .control-group[data-inactive="true"],
-.na-sensitivity[data-inactive="true"] {
+.na-sensitivity[data-inactive="true"],
+.stc-details[data-inactive="true"] {
   opacity: 0.58;
+}
+
+.stc-details {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transition: opacity 0.2s ease;
+}
+
+.inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.empty-hint {
+  font-size: 12px;
+  color: var(--text-dim);
+  text-align: center;
+  padding: 10px 8px;
+}
+
+.empty-card {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 16px;
+  font-size: 13px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* ── Equalizer Bands ──────────────────────────────────────────────────────── */
+
+.eq-bands-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.eq-band-row {
+  display: grid;
+  grid-template-columns: 62px 1fr 44px;
+  align-items: center;
+  gap: 10px;
+}
+
+.eq-band-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.eq-band-val {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: right;
+}
+
+.eq-preset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.eq-preset-chip {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  border-radius: var(--radius-pill);
+  padding: 5px 11px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.eq-preset-chip:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text);
+  background: var(--surface-elevated);
+}
+
+.eq-preset-chip[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: rgba(10, 132, 255, 0.55);
+  color: #82c4ff;
+  font-weight: 600;
+}
+
+.eq-preset-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.eq-preset-desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+  line-height: 1.4;
+}
+
+/* ── Paired / Connected Devices List ──────────────────────────────────────── */
+
+.devices-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.device-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.device-card[data-active="true"] {
+  border-color: rgba(10, 132, 255, 0.45);
+  background: rgba(10, 132, 255, 0.08);
+}
+
+.device-card__info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.device-card__name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-card__sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--text-dim);
+}
+
+.device-badge {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--surface-elevated);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.device-badge--active {
+  background: var(--accent-soft);
+  color: #7cc0ff;
+  border-color: rgba(10, 132, 255, 0.35);
+}
+
+.device-badge--connected {
+  background: var(--success-soft);
+  color: #6ee78f;
+  border-color: rgba(48, 209, 88, 0.3);
+}
+
+.device-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* ── Assignable Settings & Eartip Fit Test ────────────────────────────────── */
+
+.assignable-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.assignable-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.assignable-row label {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.eartip-status {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 12px;
+}
+
+.eartip-results {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.eartip-ear-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.eartip-ear-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.fit-badge {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.fit-badge[data-result="good"] {
+  color: #6ee78f;
+}
+
+.fit-badge[data-result="poor"] {
+  color: #ff8a82;
 }
 
 /* ── Range Slider (Modern Web Guidance) ───────────────────────────────────── */
