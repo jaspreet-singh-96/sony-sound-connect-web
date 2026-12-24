@@ -9,6 +9,7 @@ import { AppFooter } from './components/AppFooter.tsx';
 import { CompatBanner } from './components/CompatBanner.tsx';
 import { DebugPanel } from './components/DebugPanel.tsx';
 import { DeviceHeader } from './components/DeviceHeader.tsx';
+import { DeviceSelectorCard } from './components/DeviceSelectorCard.tsx';
 import { PacketLogPanel } from './components/PacketLogPanel.tsx';
 import { TabBar, type TabId } from './components/TabBar.tsx';
 import { TelemetryBar } from './components/TelemetryBar.tsx';
@@ -27,7 +28,12 @@ export function App({ controller, compatibilityIssue }: AppProps) {
   const {
     state,
     isConnected,
+    isConnecting,
+    availableModels,
     connect,
+    connectForModel,
+    connectToPreset,
+    removeSavedDevice,
     disconnect,
     execute,
     setAutoConnect,
@@ -45,11 +51,38 @@ export function App({ controller, compatibilityIssue }: AppProps) {
     }
   }, [controller, compatibilityIssue]);
 
-  const { device, capabilities } = state;
+  const { device, capabilities, savedDevices, autoConnectStatus } = state;
+
+  // Skip showing the device selector while a single saved device is auto-connecting directly.
+  const isSingleDeviceAutoConnecting =
+    savedDevices.length === 1 && (autoConnectStatus === 'trying' || isConnecting);
+
+  const showDeviceSelector =
+    !isConnected && !compatibilityIssue && !isSingleDeviceAutoConnecting;
+
+  const handleHeaderConnect = () => {
+    if (savedDevices.length === 1) {
+      void connectToPreset(savedDevices[0].id);
+    } else {
+      void connect();
+    }
+  };
 
   return (
     <main className="max-w-[580px] mx-auto px-2.5 pt-[18px] pb-9 sm:px-4 sm:pt-8 sm:pb-14 flex flex-col gap-3.5">
       <CompatBanner issue={compatibilityIssue} />
+
+      {showDeviceSelector && (
+        <DeviceSelectorCard
+          models={availableModels}
+          savedDevices={savedDevices}
+          connecting={isConnecting}
+          disabled={Boolean(compatibilityIssue)}
+          onSelectModel={(modelId) => void connectForModel(modelId)}
+          onSelectPreset={(presetId) => void connectToPreset(presetId)}
+          onRemovePreset={removeSavedDevice}
+        />
+      )}
 
       <section
         className="bg-surface border border-white/9 rounded-[20px] shadow-[0_24px_60px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.05)] overflow-hidden"
@@ -59,7 +92,7 @@ export function App({ controller, compatibilityIssue }: AppProps) {
           connection={state.connection}
           info={device.info}
           disabled={Boolean(compatibilityIssue)}
-          onConnect={() => void connect()}
+          onConnect={handleHeaderConnect}
           onDisconnect={() => void disconnect()}
         />
 
@@ -79,10 +112,9 @@ export function App({ controller, compatibilityIssue }: AppProps) {
           {activeTab === 'sound' && (
             <SoundTab
               connected={isConnected}
-              anc={device.anc}
               eq={device.eq}
-              audio={device.audio}
               capabilities={capabilities}
+              featureCards={device.features}
               onCommand={(cmd, params) => void execute(cmd, params)}
             />
           )}
@@ -109,11 +141,7 @@ export function App({ controller, compatibilityIssue }: AppProps) {
           {activeTab === 'system' && (
             <SystemTab
               connected={isConnected}
-              speakToChat={device.speakToChat}
-              wearDetection={device.wearDetection}
-              autoPowerOff={device.autoPowerOff}
-              voiceGuidance={device.voiceGuidance}
-              capabilities={capabilities}
+              featureCards={device.features}
               onCommand={(cmd, params) => void execute(cmd, params)}
             />
           )}

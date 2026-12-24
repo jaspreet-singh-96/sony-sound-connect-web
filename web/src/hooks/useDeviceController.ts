@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { DeviceController } from '../core/deviceController.ts';
 import type { AppState, DeviceCommand } from '../core/state.ts';
 
@@ -12,7 +12,21 @@ export function useDeviceController(controller: DeviceController) {
   const isConnected = state.connection === 'connected';
   const isConnecting = state.connection === 'connecting';
 
+  const availableModels = useMemo(() => controller.listModels(), [controller]);
+
   const connect = useCallback(() => controller.connect(null, { silent: false }), [controller]);
+  const connectForModel = useCallback(
+    (modelId: string) => controller.connectForModel(modelId),
+    [controller]
+  );
+  const connectToPreset = useCallback(
+    (presetId: string) => controller.connectToPreset(presetId, { silent: false }),
+    [controller]
+  );
+  const removeSavedDevice = useCallback(
+    (presetId: string) => controller.removeSavedDevice(presetId),
+    [controller]
+  );
   const disconnect = useCallback(() => controller.disconnect({ manual: true }), [controller]);
   const execute = useCallback(
     (command: DeviceCommand | string, params?: Record<string, unknown>) =>
@@ -34,7 +48,11 @@ export function useDeviceController(controller: DeviceController) {
     state,
     isConnected,
     isConnecting,
+    availableModels,
     connect,
+    connectForModel,
+    connectToPreset,
+    removeSavedDevice,
     disconnect,
     execute,
     setAutoConnect,

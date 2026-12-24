@@ -1,3 +1,5 @@
+import type { FeatureCard, SavedDevicePreset } from './features.ts';
+
 /**
  * Vendor-agnostic canonical device state, capability flags, and semantic command names.
  * UI components and DeviceController depend ONLY on these abstractions — never on
@@ -275,6 +277,7 @@ export interface DeviceState {
   wearDetection: boolean;
   autoPowerOff: AutoPowerOffState;
   voiceGuidance: VoiceGuidanceState;
+  features: FeatureCard[];
   debug: DebugState;
 }
 
@@ -283,11 +286,16 @@ export interface ActiveProtocolInfo {
   name: string;
 }
 
+export type AutoConnectStatus = 'idle' | 'trying' | 'failed';
+
 export interface AppState {
   connection: ConnectionStatus;
   autoConnect: boolean;
+  autoConnectStatus: AutoConnectStatus;
   manualDisconnect: boolean;
   activeProtocol: ActiveProtocolInfo | null;
+  activePresetId: string | null;
+  savedDevices: SavedDevicePreset[];
   device: DeviceState;
   capabilities: DeviceCapabilities;
 }
@@ -389,6 +397,7 @@ export function createInitialDeviceState(): DeviceState {
       minVolume: -2,
       maxVolume: 2,
     },
+    features: [],
     debug: {
       options: [],
       stats: [],

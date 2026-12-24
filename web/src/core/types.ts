@@ -1,3 +1,4 @@
+import type { DeviceModelDefinition, FeatureCard } from './features.ts';
 import type {
   DebugOption,
   DebugStat,
@@ -48,6 +49,7 @@ export interface DriverContext {
   getCapabilities(): DeviceCapabilities;
   updateState(updater: ((state: DeviceState) => void) | Partial<DeviceState>): void;
   updateCapabilities(patch: Partial<DeviceCapabilities>): void;
+  updateFeatures(cards: FeatureCard[]): void;
   updateDebug(patch: { options?: DebugOption[]; stats?: DebugStat[] }): void;
   log(dir: LogDirection, summary: string, rawBytes?: Uint8Array | null): void;
 }
@@ -65,15 +67,19 @@ export interface DeviceDriver {
 export interface ProtocolDescriptor {
   id: string;
   name: string;
+  vendor?: string;
   transportType?: string;
   priority?: number;
   serialServiceClassIds?: string[];
+  supportedModels?: DeviceModelDefinition[];
   matches?: (metadata: TransportMetadata) => boolean;
   createDriver: () => DeviceDriver;
 }
 
 export interface NormalizedProtocolDescriptor extends ProtocolDescriptor {
+  vendor: string;
   transportType: string;
   priority: number;
   serialServiceClassIds: string[];
+  supportedModels: DeviceModelDefinition[];
 }

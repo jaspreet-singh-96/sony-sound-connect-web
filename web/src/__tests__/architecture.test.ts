@@ -22,6 +22,7 @@ import {
   CommandTable2,
   DataType,
   FrameDecoder,
+  RFCOMM_UUID_V1,
   RFCOMM_UUID_V2,
   SonyTandemV2Driver,
   TandemSession,
@@ -30,6 +31,8 @@ import {
   toHex,
   type DecodedFrame,
 } from '../protocols/sony-tandem-v2/index.ts';
+import { SonyTandemV1Driver } from '../protocols/sony-tandem-v1/index.ts';
+import type { StorageLike } from '../core/devicePresetStore.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SRC_ROOT = path.resolve(__dirname, '..');
@@ -54,13 +57,17 @@ class MockTransport extends EventEmitter<MockTransportEvents> implements Transpo
   _onWrite: ((chunk: Uint8Array, transport: MockTransport) => void) | null;
   isConnected = false;
   writtenChunks: Uint8Array[] = [];
+  authorizedDevices: Array<{ id: string; serviceClassId: string }> = [];
+  lastConnectOptions: { existingDevice?: unknown; serviceClassIds?: string[] } | null = null;
 
   constructor({
     bluetoothServiceClassId = RFCOMM_UUID_V2,
     onWrite = null,
+    authorizedDevices = [],
   }: {
     bluetoothServiceClassId?: string;
     onWrite?: ((chunk: Uint8Array, transport: MockTransport) => void) | null;
+    authorizedDevices?: Array<{ id: string; serviceClassId: string }>;
   } = {}) {
     super();
     this._metadata = {
@@ -69,6 +76,7 @@ class MockTransport extends EventEmitter<MockTransportEvents> implements Transpo
       portInfo: { bluetoothServiceClassId },
     };
     this._onWrite = onWrite;
+    this.authorizedDevices = authorizedDevices;
   }
 
   isSupported(): boolean {
@@ -79,7 +87,35 @@ class MockTransport extends EventEmitter<MockTransportEvents> implements Transpo
     return { ...this._metadata };
   }
 
-  async connect(): Promise<void> {
+  async findAuthorizedDevice(serviceClassIds: string[] = []): Promise<unknown | null> {
+    if (this.authorizedDevices.length === 0) return null;
+    for (const target of serviceClassIds) {
+      const match = this.authorizedDevices.find(
+        (d) => d.serviceClassId.toLowerCase() === target.toLowerCase()
+      );
+      if (match) return match;
+    }
+    return null;
+  }
+
+  async connect(options?: { existingDevice?: unknown; serviceClassIds?: string[] }): Promise<void> {
+    this.lastConnectOptions = options ?? null;
+    if (options?.existingDevice && typeof options.existingDevice === 'object') {
+      const dev = options.existingDevice as { serviceClassId?: string };
+      if (dev.serviceClassId) {
+        this._metadata = {
+          transportType: 'serial',
+          bluetoothServiceClassId: dev.serviceClassId,
+          portInfo: { bluetoothServiceClassId: dev.serviceClassId },
+        };
+      }
+    } else if (options?.serviceClassIds && options.serviceClassIds.length === 1) {
+      this._metadata = {
+        transportType: 'serial',
+        bluetoothServiceClassId: options.serviceClassIds[0],
+        portInfo: { bluetoothServiceClassId: options.serviceClassIds[0] },
+      };
+    }
     this.isConnected = true;
   }
 
@@ -473,6 +509,194 @@ describe('Layered architecture & integration', () => {
     ]);
 
     await controller.disconnect();
+  });
+
+  test('SonyTandemV1Driver handshake, 8-byte V1 NCASM, and schema-driven features', async () => {
+    const transport = new MockTransport({ bluetoothServiceClassId: RFCOMM_UUID_V1 });
+
+    const mockDevice = createMockSonyDevice(transport, (frame) => {
+      const p = frame.payload;
+      if (!p || p.length === 0 || frame.dataType !== DataType.DATA_MDR) return [];
+
+      if (p[0] === Command.CONNECT_GET_DEVICE_INFO && p[1] === 0x01) {
+        // "WH-1000XM3"
+        const nameBytes = Array.from(new TextEncoder().encode('WH-1000XM3'));
+        return [{ payload: new Uint8Array([0x05, 0x01, nameBytes.length, ...nameBytes]) }];
+      }
+      if (p[0] === Command.CONNECT_GET_DEVICE_INFO && p[1] === 0x02) {
+        const fwBytes = Array.from(new TextEncoder().encode('4.5.2'));
+        return [{ payload: new Uint8Array([0x05, 0x02, fwBytes.length, ...fwBytes]) }];
+      }
+      if (p[0] === Command.CONNECT_GET_SUPPORT_FUNCTION) {
+        // CODEC(0x12), BATTERY(0x20), POWER_OFF(0x23), AUTO_POWER_OFF(0x24), PRESET_EQ(0x50), CONNECTION_MODE(0xE1), UPSCALING(0xE2)
+        return [{ payload: fromHex('07 00 07 12 00 20 00 23 00 24 00 50 00 E1 00 E2 00') }];
+      }
+      if (p[0] === Command.NCASM_GET_PARAM && p[1] === 0x02) {
+        // V1: ASM ON, level 14, VOICE
+        return [{ payload: fromHex('67 02 11 02 00 01 01 0E') }];
+      }
+      if (p[0] === Command.POWER_GET_STATUS && p[1] === 0x00) {
+        return [{ payload: fromHex('23 00 50 00') }];
+      }
+      if (p[0] === Command.COMMON_GET_STATUS && p[1] === 0x02) {
+        return [{ payload: fromHex('13 02 10') }];
+      }
+      if (p[0] === Command.AUDIO_GET_PARAM && p[1] === 0x01) {
+        return [{ payload: fromHex('E7 01 01') }];
+      }
+      if (p[0] === Command.AUDIO_GET_PARAM && p[1] === 0x00) {
+        return [{ payload: fromHex('E7 00 00') }];
+      }
+      if (p[0] === Command.POWER_GET_PARAM && p[1] === 0x04) {
+        return [{ payload: fromHex('27 04 01 01') }];
+      }
+      return [];
+    });
+
+    const registry = new ProtocolRegistry();
+    registry.register({
+      id: 'sony-tandem-v1',
+      name: 'Sony Tandem V1',
+      vendor: 'Sony',
+      transportType: 'serial',
+      priority: 90,
+      serialServiceClassIds: [RFCOMM_UUID_V1],
+      createDriver: () => new SonyTandemV1Driver({ waitTimeoutMs: 100 }),
+    });
+
+    const controller = new DeviceController({ transport, registry });
+    const ok = await controller.connect();
+    expect(ok).toBe(true);
+
+    const snap = controller.getSnapshot();
+    expect(snap.activeProtocol?.id).toBe('sony-tandem-v1');
+    expect(snap.device.info.modelName).toBe('WH-1000XM3');
+    expect(snap.device.info.fwVersion).toBe('4.5.2');
+    expect(snap.device.info.protocolBadge).toBe('V1 · 0x02');
+    expect(snap.device.battery.single?.level).toBe(80);
+    expect(snap.device.codec?.label).toBe('LDAC');
+    expect(snap.device.anc.mode).toBe('asm');
+    expect(snap.device.anc.asmLevel).toBe(14);
+    expect(snap.device.anc.voiceMode).toBe(true);
+    expect(snap.capabilities.multipoint).toBe(false);
+    expect(snap.capabilities.autoAmbient).toBe(false);
+
+    // Feature schema emitted by BaseDeviceAdapter
+    const soundIds = snap.device.features.filter((c) => c.tab === 'sound').map((c) => c.id);
+    const systemIds = snap.device.features.filter((c) => c.tab === 'system').map((c) => c.id);
+    expect(soundIds).toEqual(['sound-anc', 'sound-audio-quality']);
+    expect(systemIds).toEqual(['system-wear-power', 'system-power-off']);
+
+    mockDevice.receivedFrames.length = 0;
+    await controller.execute(DeviceCommands.SET_ANC, { mode: 'nc' });
+    const sent = mockDevice.receivedFrames
+      .filter((f) => f.dataType === DataType.DATA_MDR && f.payload)
+      .map((f) => toHex(f.payload!));
+    expect(sent).toEqual(['68 02 01 02 02 01 01 00']);
+
+    await controller.disconnect();
+  });
+
+  test('Saved device presets & smart auto-connect branching (0 vs 1 vs 2+ saved devices)', async () => {
+    const storeMap = new Map<string, string>();
+    const memoryStorage: StorageLike = {
+      getItem: (k) => storeMap.get(k) ?? null,
+      setItem: (k, v) => {
+        storeMap.set(k, v);
+      },
+    };
+
+    const defaultReg = registerDefaultProtocols(new ProtocolRegistry());
+    expect(defaultReg.listModels().some((m) => m.id === 'sony-wf-1000xm5')).toBe(true);
+    expect(defaultReg.listModels().some((m) => m.id === 'sony-wh-1000xm3')).toBe(true);
+
+    // Use fast-timeout drivers in a test registry so handshake completes quickly without real hardware
+    const registry = new ProtocolRegistry();
+    for (const desc of defaultReg.list()) {
+      registry.register({
+        ...desc,
+        createDriver: () =>
+          desc.id === 'sony-tandem-v2'
+            ? new SonyTandemV2Driver({
+                waitTimeoutMs: 10,
+                probeTimeoutMs: 10,
+                sessionOptions: { ackTimeoutMs: 10, maxRetries: 0 },
+              })
+            : new SonyTandemV1Driver({
+                waitTimeoutMs: 10,
+                sessionOptions: { ackTimeoutMs: 10, maxRetries: 0 },
+              }),
+      });
+    }
+
+    // Case 1: 0 saved devices -> tryAutoConnect does not connect
+    const t0 = new MockTransport({
+      bluetoothServiceClassId: RFCOMM_UUID_V2,
+      authorizedDevices: [{ id: 'port-v2', serviceClassId: RFCOMM_UUID_V2 }],
+    });
+    createMockSonyDevice(t0, () => []);
+    const c0 = new DeviceController({ transport: t0, registry, storage: memoryStorage });
+    await c0.tryAutoConnect();
+    expect(c0.isConnected).toBe(false);
+    expect(c0.getSnapshot().savedDevices).toHaveLength(0);
+
+    // First-time connectForModel saves a preset
+    const connectedFirst = await c0.connectForModel('sony-wf-1000xm5');
+    expect(connectedFirst).toBe(true);
+    expect(t0.lastConnectOptions?.serviceClassIds).toEqual([RFCOMM_UUID_V2]);
+    expect(c0.getSnapshot().savedDevices).toHaveLength(1);
+    expect(c0.getSnapshot().savedDevices[0]).toMatchObject({
+      id: 'sony-tandem-v2:sony-wf-1000xm5',
+      name: 'WF-1000XM5',
+      protocolId: 'sony-tandem-v2',
+      serviceClassId: RFCOMM_UUID_V2,
+    });
+    await c0.disconnect();
+
+    // Case 2: 1 saved device -> tryAutoConnect skips card selection and connects directly
+    const t1 = new MockTransport({
+      bluetoothServiceClassId: RFCOMM_UUID_V2,
+      authorizedDevices: [{ id: 'port-v2', serviceClassId: RFCOMM_UUID_V2 }],
+    });
+    createMockSonyDevice(t1, () => []);
+    const c1 = new DeviceController({ transport: t1, registry, storage: memoryStorage });
+    await c1.tryAutoConnect();
+    expect(c1.isConnected).toBe(true);
+    expect(c1.getSnapshot().activeProtocol?.id).toBe('sony-tandem-v2');
+    await c1.disconnect();
+
+    // Save a second device (Tandem V1)
+    const tAdd = new MockTransport({ bluetoothServiceClassId: RFCOMM_UUID_V1 });
+    createMockSonyDevice(tAdd, () => []);
+    const cAdd = new DeviceController({ transport: tAdd, registry, storage: memoryStorage });
+    await cAdd.connectForModel('sony-wh-1000xm3');
+    expect(cAdd.getSnapshot().savedDevices).toHaveLength(2);
+    await cAdd.disconnect();
+
+    // Case 3: 2+ saved devices -> tryAutoConnect does NOT auto-connect; clicking preset connects directly
+    const t2 = new MockTransport({
+      bluetoothServiceClassId: RFCOMM_UUID_V1,
+      authorizedDevices: [
+        { id: 'port-v2', serviceClassId: RFCOMM_UUID_V2 },
+        { id: 'port-v1', serviceClassId: RFCOMM_UUID_V1 },
+      ],
+    });
+    createMockSonyDevice(t2, () => []);
+    const c2 = new DeviceController({ transport: t2, registry, storage: memoryStorage });
+    await c2.tryAutoConnect();
+    expect(c2.isConnected).toBe(false);
+
+    const presetOk = await c2.connectToPreset('sony-tandem-v1:sony-wh-1000xm3');
+    expect(presetOk).toBe(true);
+    expect(c2.getSnapshot().activeProtocol?.id).toBe('sony-tandem-v1');
+    expect(t2.lastConnectOptions?.existingDevice).toEqual({
+      id: 'port-v1',
+      serviceClassId: RFCOMM_UUID_V1,
+    });
+
+    await c2.disconnect();
+    c2.removeSavedDevice('sony-tandem-v1:sony-wh-1000xm3');
+    expect(c2.getSnapshot().savedDevices).toHaveLength(1);
   });
 
   test('Architectural boundary check: UI, Hooks, Core, and Transports have zero protocol coupling', () => {

@@ -1,4 +1,6 @@
 import { EventEmitter } from './events.ts';
+import { DevicePresetStore, type StorageLike } from './devicePresetStore.ts';
+import type { DeviceModelDefinition, SavedDevicePreset } from './features.ts';
 import {
   createInitialCapabilities,
   createInitialDeviceState,
@@ -9,15 +11,15 @@ import {
   type LogMessage,
 } from './state.ts';
 import type { ProtocolRegistry } from './protocolRegistry.ts';
-import type { DeviceDriver, DriverContext, Transport } from './types.ts';
+import type {
+  DeviceDriver,
+  DriverContext,
+  NormalizedProtocolDescriptor,
+  Transport,
+} from './types.ts';
 
 const AUTO_CONNECT_STORAGE_KEY = 'soundConnect.autoConnect';
 const LEGACY_AUTO_CONNECT_STORAGE_KEY = 'wf1000xm5.autoConnect';
-
-interface StorageLike {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
 
 interface DeviceControllerEvents {
   state: [AppState];
@@ -31,15 +33,28 @@ export interface DeviceControllerOptions {
   storage?: StorageLike | null;
 }
 
+interface InternalConnectTarget {
+  descriptor?: NormalizedProtocolDescriptor | null;
+  serviceClassIds?: string[];
+  presetMeta?: {
+    id: string;
+    name: string;
+    vendor: string;
+    modelId: string;
+    protocolLabel: string;
+  } | null;
+}
+
 /**
  * DeviceController is the central coordinator between the Transport, ProtocolRegistry,
- * active DeviceDriver, and UI. It owns canonical state and connection lifecycle, and has
- * zero knowledge of device-specific framing or wire formats.
+ * DevicePresetStore, active DeviceDriver, and UI. It owns canonical state and connection
+ * lifecycle, and has zero knowledge of device-specific framing or wire formats.
  */
 export class DeviceController extends EventEmitter<DeviceControllerEvents> {
   readonly transport: Transport;
   readonly registry: ProtocolRegistry;
   private _storage: StorageLike | null;
+  private _presetStore: DevicePresetStore;
   driver: DeviceDriver | null = null;
   activeProtocol: ActiveProtocolInfo | null = null;
   private _unsubTransportDisconnect: (() => void) | null = null;
@@ -60,12 +75,16 @@ export class DeviceController extends EventEmitter<DeviceControllerEvents> {
       (typeof globalThis !== 'undefined' && 'localStorage' in globalThis
         ? globalThis.localStorage
         : null);
+    this._presetStore = new DevicePresetStore(this._storage);
 
     this.state = {
       connection: 'disconnected',
       autoConnect: this._loadAutoConnectPref(),
+      autoConnectStatus: 'idle',
       manualDisconnect: false,
       activeProtocol: null,
+      activePresetId: null,
+      savedDevices: this._presetStore.list(),
       device: createInitialDeviceState(),
       capabilities: createInitialCapabilities(),
     };
@@ -80,6 +99,10 @@ export class DeviceController extends EventEmitter<DeviceControllerEvents> {
 
   getState(): AppState {
     return this.state;
+  }
+
+  listModels(): DeviceModelDefinition[] {
+    return this.registry.listModels();
   }
 
   /**
@@ -116,8 +139,17 @@ export class DeviceController extends EventEmitter<DeviceControllerEvents> {
           ) {
             return;
           }
+          const saved = this._presetStore.list();
+          if (saved.length > 1) {
+            // Multiple saved presets exist; let the user choose which device card to connect.
+            return;
+          }
           this._log('SYS', 'Authorized device reconnected; auto-connecting…');
-          void this.connect(port, { silent: true });
+          if (saved.length === 1) {
+            void this.connectToPreset(saved[0].id, { silent: true, existingDevice: port });
+          } else {
+            void this.connect(port, { silent: true });
+          }
         }
       );
     }
@@ -157,6 +189,12 @@ export class DeviceController extends EventEmitter<DeviceControllerEvents> {
     }
   }
 
+  /**
+   * Smart startup auto-connect:
+   * - 0 saved devices: do nothing (UI shows first-time model selection).
+   * - 1 saved device: skip card selection and auto-connect directly.
+   * - 2+ saved devices: do nothing (UI shows saved device cards to choose from).
+   */
   async tryAutoConnect(): Promise<void> {
     if (
       !this.state.autoConnect ||
@@ -172,22 +210,138 @@ export class DeviceController extends EventEmitter<DeviceControllerEvents> {
       return;
     }
 
-    try {
-      const serviceClassIds = this.registry.getSerialServiceClassIds();
-      const existing = await this.transport.findAuthorizedDevice(serviceClassIds);
-      if (existing) {
-        this._log('SYS', 'Found previously authorized device; auto-connecting…');
-        await this.connect(existing, { silent: true });
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      this._log('SYS', `Auto-connect check failed: ${message}`);
+    const saved = this._presetStore.list();
+    this.state.savedDevices = saved;
+
+    if (saved.length !== 1) {
+      this.state.autoConnectStatus = 'idle';
+      this._emitState();
+      return;
     }
+
+    const onlyPreset = saved[0];
+    this.state.autoConnectStatus = 'trying';
+    this._emitState();
+
+    const ok = await this.connectToPreset(onlyPreset.id, { silent: true });
+    if (!ok && this.state.connection === 'disconnected') {
+      this.state.autoConnectStatus = 'failed';
+      this._emitState();
+    }
+  }
+
+  /**
+   * Connect for a specific catalog model selected by the user (first-time or "+ Add device").
+   * Saves a preset in browser storage upon successful connection.
+   */
+  async connectForModel(modelId: string): Promise<boolean> {
+    const resolved = this.registry.resolveModel(modelId);
+    if (!resolved) {
+      this._log('ERR', `Unknown device model "${modelId}"`);
+      return false;
+    }
+
+    const { descriptor, model } = resolved;
+    const presetId = `${descriptor.id}:${model.id}`;
+
+    return this._connectInternal(
+      null,
+      { silent: false },
+      {
+        descriptor,
+        serviceClassIds: descriptor.serialServiceClassIds,
+        presetMeta: {
+          id: presetId,
+          name: model.name,
+          vendor: model.vendor,
+          modelId: model.id,
+          protocolLabel: model.protocolLabel,
+        },
+      }
+    );
+  }
+
+  /**
+   * Connect to a previously saved device preset.
+   * Attempts silent connection to an authorized port matching its serviceClassId first;
+   * if unavailable and not silent, falls back to the browser port picker filtered to its protocol.
+   */
+  async connectToPreset(
+    presetId: string,
+    { silent = false, existingDevice = null }: { silent?: boolean; existingDevice?: unknown } = {}
+  ): Promise<boolean> {
+    const preset = this._presetStore.get(presetId);
+    if (!preset) {
+      this._log('ERR', `Saved device preset "${presetId}" not found`);
+      return false;
+    }
+
+    const descriptor = this.registry.getById(preset.protocolId);
+    if (!descriptor) {
+      this._log('ERR', `Protocol "${preset.protocolId}" is no longer registered`);
+      return false;
+    }
+
+    const serviceClassIds = preset.serviceClassId
+      ? [preset.serviceClassId]
+      : descriptor.serialServiceClassIds;
+
+    const target: InternalConnectTarget = {
+      descriptor,
+      serviceClassIds,
+      presetMeta: {
+        id: preset.id,
+        name: preset.name,
+        vendor: preset.vendor,
+        modelId: preset.modelId,
+        protocolLabel: preset.protocolLabel,
+      },
+    };
+
+    let candidateDevice = existingDevice;
+    if (!candidateDevice && typeof this.transport.findAuthorizedDevice === 'function') {
+      try {
+        candidateDevice = await this.transport.findAuthorizedDevice(serviceClassIds);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        this._log('SYS', `Authorized device lookup failed: ${message}`);
+      }
+    }
+
+    if (candidateDevice) {
+      this._log('SYS', `Auto-connecting to saved device "${preset.name}"…`);
+      const ok = await this._connectInternal(candidateDevice, { silent: true }, target);
+      if (ok || silent) {
+        return ok;
+      }
+      this._log('SYS', 'Authorized port unavailable; opening port picker…');
+    } else if (silent) {
+      this._log('SYS', `No authorized port found for "${preset.name}"`);
+      return false;
+    }
+
+    return this._connectInternal(null, { silent: false }, target);
+  }
+
+  removeSavedDevice(presetId: string): void {
+    this.state.savedDevices = this._presetStore.remove(presetId);
+    if (this.state.activePresetId === presetId) {
+      this.state.activePresetId = null;
+    }
+    this._emitState();
   }
 
   async connect(
     existingDevice: unknown = null,
     { silent = false }: { silent?: boolean } = {}
+  ): Promise<boolean> {
+    return this._connectInternal(existingDevice, { silent }, {});
+  }
+
+  private async _connectInternal(
+    existingDevice: unknown,
+    { silent = false }: { silent?: boolean },
+    target: InternalConnectTarget
   ): Promise<boolean> {
     if (this.state.connection !== 'disconnected') return false;
 
@@ -195,14 +349,24 @@ export class DeviceController extends EventEmitter<DeviceControllerEvents> {
     this._emitState();
 
     try {
-      const serviceClassIds = this.registry.getSerialServiceClassIds();
+      const serviceClassIds =
+        target.serviceClassIds && target.serviceClassIds.length > 0
+          ? target.serviceClassIds
+          : this.registry.getSerialServiceClassIds();
+
       await this.transport.connect({
         existingDevice,
         serviceClassIds,
       });
 
       const metadata = this.transport.getMetadata();
-      const resolved = this.registry.resolveDriver(metadata);
+      const resolved = target.descriptor
+        ? {
+            descriptor: target.descriptor,
+            driver: target.descriptor.createDriver(),
+          }
+        : this.registry.resolveDriver(metadata);
+
       if (!resolved) {
         await this.transport.disconnect();
         throw new Error('No registered protocol driver matches this device');
@@ -215,10 +379,30 @@ export class DeviceController extends EventEmitter<DeviceControllerEvents> {
       this.state.activeProtocol = this.activeProtocol;
       this.driver = resolved.driver;
 
+      // Save or update preset if connecting via model/preset flow
+      if (target.presetMeta) {
+        const savedPreset: SavedDevicePreset = {
+          id: target.presetMeta.id,
+          name: target.presetMeta.name,
+          vendor: target.presetMeta.vendor,
+          modelId: target.presetMeta.modelId,
+          protocolId: resolved.descriptor.id,
+          protocolLabel: target.presetMeta.protocolLabel,
+          serviceClassId:
+            metadata.bluetoothServiceClassId?.toLowerCase() ??
+            resolved.descriptor.serialServiceClassIds[0] ??
+            null,
+          lastConnectedAt: Date.now(),
+        };
+        this.state.savedDevices = this._presetStore.upsert(savedPreset);
+        this.state.activePresetId = savedPreset.id;
+      }
+
       const context = this._createDriverContext();
       this.driver.attach(this.transport, context);
 
       this.state.connection = 'connected';
+      this.state.autoConnectStatus = 'idle';
       this.state.manualDisconnect = false;
       this._log(
         'SYS',
@@ -234,6 +418,7 @@ export class DeviceController extends EventEmitter<DeviceControllerEvents> {
       this._cleanupDriver();
       this.state.connection = 'disconnected';
       this.state.activeProtocol = null;
+      this.state.activePresetId = null;
       const errObj = err instanceof Error ? err : new Error(String(err));
       if (silent) {
         this._log('SYS', `Auto-connect unavailable: ${errObj.message}`);
@@ -301,6 +486,18 @@ export class DeviceController extends EventEmitter<DeviceControllerEvents> {
         } else if (updater && typeof updater === 'object') {
           Object.assign(this.state.device, updater);
         }
+        // Keep the active saved preset's display name in sync with the real device model name.
+        const reportedName = this.state.device.info.modelName?.trim();
+        if (
+          this.state.activePresetId &&
+          reportedName &&
+          reportedName !== 'Headphones'
+        ) {
+          this.state.savedDevices = this._presetStore.updateName(
+            this.state.activePresetId,
+            reportedName
+          );
+        }
         this._emitState();
       },
       updateCapabilities: (patch) => {
@@ -308,6 +505,10 @@ export class DeviceController extends EventEmitter<DeviceControllerEvents> {
           Object.assign(this.state.capabilities, patch);
           this._emitState();
         }
+      },
+      updateFeatures: (cards) => {
+        this.state.device.features = cards;
+        this._emitState();
       },
       updateDebug: ({ options, stats } = {}) => {
         if (options !== undefined) {
@@ -340,6 +541,7 @@ export class DeviceController extends EventEmitter<DeviceControllerEvents> {
     this._cleanupDriver();
     this.state.connection = 'disconnected';
     this.state.activeProtocol = null;
+    this.state.activePresetId = null;
     this.state.device = createInitialDeviceState();
     this.state.capabilities = createInitialCapabilities();
     this._emitState();

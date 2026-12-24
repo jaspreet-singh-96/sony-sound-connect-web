@@ -1,3 +1,4 @@
+import type { DeviceModelDefinition } from './features.ts';
 import type {
   DeviceDriver,
   NormalizedProtocolDescriptor,
@@ -6,8 +7,8 @@ import type {
 } from './types.ts';
 
 /**
- * ProtocolRegistry discovers and selects the right DeviceDriver for a connected transport.
- * Adding support for a new device protocol only requires registering a descriptor here.
+ * ProtocolRegistry discovers and selects the right DeviceDriver for a connected transport,
+ * and aggregates supported device models across all registered protocols.
  */
 export class ProtocolRegistry {
   private _descriptors: NormalizedProtocolDescriptor[] = [];
@@ -21,12 +22,14 @@ export class ProtocolRegistry {
     }
 
     const normalized: NormalizedProtocolDescriptor = {
+      vendor: descriptor.vendor ?? 'Generic',
       priority: 0,
       transportType: 'serial',
       ...descriptor,
       serialServiceClassIds: (descriptor.serialServiceClassIds ?? []).map((u) =>
         String(u).toLowerCase()
       ),
+      supportedModels: (descriptor.supportedModels ?? []).map((m) => ({ ...m })),
     };
 
     this._descriptors.push(normalized);
@@ -35,6 +38,37 @@ export class ProtocolRegistry {
 
   list(): NormalizedProtocolDescriptor[] {
     return this._descriptors.slice();
+  }
+
+  getById(id: string): NormalizedProtocolDescriptor | null {
+    return this._descriptors.find((d) => d.id === id) ?? null;
+  }
+
+  /**
+   * List all device models advertised by registered protocols, ordered by protocol priority.
+   */
+  listModels(): DeviceModelDefinition[] {
+    const ordered = this._descriptors.slice().sort((a, b) => b.priority - a.priority);
+    const out: DeviceModelDefinition[] = [];
+    for (const desc of ordered) {
+      out.push(...desc.supportedModels);
+    }
+    return out;
+  }
+
+  /**
+   * Resolve a catalog model ID to its protocol descriptor and model metadata.
+   */
+  resolveModel(
+    modelId: string
+  ): { descriptor: NormalizedProtocolDescriptor; model: DeviceModelDefinition } | null {
+    for (const desc of this._descriptors) {
+      const model = desc.supportedModels.find((m) => m.id === modelId);
+      if (model) {
+        return { descriptor: desc, model };
+      }
+    }
+    return null;
   }
 
   /**

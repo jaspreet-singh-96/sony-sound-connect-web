@@ -1,3 +1,5 @@
+import { BaseDeviceAdapter } from '../../core/baseAdapter.ts';
+import type { DeviceModelDefinition, FeatureCard, ProtocolInfo } from '../../core/features.ts';
 import {
   AutoAmbientSensitivity,
   AutoPowerOffMode,
@@ -15,20 +17,21 @@ import {
   type SpeakToChatTimeoutValue,
 } from '../../core/state.ts';
 import type {
-  DeviceDriver,
   DriverContext,
   ProtocolDescriptor,
   Transport,
 } from '../../core/types.ts';
 import {
-  ALLOWED_SERVICE_CLASS_IDS,
   Command,
   CommandTable2,
   DataType,
   FunctionTypeTable1,
   FunctionTypeTable2,
+  RFCOMM_UUID_V2,
   hexByte,
 } from './constants.ts';
+import { describeFrame } from './describe.ts';
+import { buildSonyFeatureCards } from '../sony-tandem-common/featureCards.ts';
 import type { DecodedFrame } from './framing.ts';
 import { TandemSession, type TandemSessionOptions } from './session.ts';
 import {
@@ -261,27 +264,40 @@ type CommandHandler = (params: Record<string, unknown>) => Promise<void>;
 
 /* ── SonyTandemV2Driver ───────────────────────────────────────────────────── */
 
-export class SonyTandemV2Driver implements DeviceDriver {
+export class SonyTandemV2Driver extends BaseDeviceAdapter {
   readonly id = 'sony-tandem-v2';
   readonly name = 'Sony Tandem V2';
+  readonly protocol: ProtocolInfo = Object.freeze({
+    id: 'sony-tandem-v2',
+    name: 'Sony Tandem V2',
+    vendor: 'Sony',
+    version: 'v2',
+    transportType: 'serial',
+  });
   private readonly _sessionOptions: TandemSessionOptions;
   private readonly _waitTimeoutMs: number;
   private readonly _probeTimeoutMs: number;
 
-  transport: Transport | null = null;
-  context: DriverContext | null = null;
   session: TandemSession | null = null;
 
   private _proto: InternalProtoState;
   private readonly _commandHandlers: Record<string, CommandHandler>;
 
   constructor(options: SonyTandemV2DriverOptions = {}) {
+    super();
     this._sessionOptions = options.sessionOptions ?? {};
     this._waitTimeoutMs = options.waitTimeoutMs ?? 900;
     this._probeTimeoutMs = options.probeTimeoutMs ?? 800;
 
     this._proto = this._createInternalState();
     this._commandHandlers = this._createCommandHandlers();
+  }
+
+  getFeatures(): FeatureCard[] {
+    if (!this.context) return [];
+    return buildSonyFeatureCards(this.context.getState(), this.context.getCapabilities(), {
+      dseeLabel: 'DSEE Extreme',
+    });
   }
 
   private _createInternalState(): InternalProtoState {
@@ -314,9 +330,7 @@ export class SonyTandemV2Driver implements DeviceDriver {
     };
   }
 
-  attach(transport: Transport, context: DriverContext): void {
-    this.transport = transport;
-    this.context = context;
+  protected override onAttach(transport: Transport, _context: DriverContext): void {
     this._proto = this._createInternalState();
 
     const meta = transport.getMetadata ? transport.getMetadata() : { transportType: 'serial' };
@@ -324,6 +338,7 @@ export class SonyTandemV2Driver implements DeviceDriver {
 
     this.session = new TandemSession(transport, {
       ...this._sessionOptions,
+      describeFrame,
       onFrame: (frame) => this._handleIncomingFrame(frame),
       onLog: (dir, summary, raw) => this.context?.log(dir, summary, raw),
       onSeqChange: () => this._publishDebugState(),
@@ -333,13 +348,11 @@ export class SonyTandemV2Driver implements DeviceDriver {
     this._publishProtocolBadge();
   }
 
-  detach(): void {
+  protected override onDetach(): void {
     if (this.session) {
       this.session.detach('Disconnected');
       this.session = null;
     }
-    this.transport = null;
-    this.context = null;
   }
 
   getActiveNcAsmType(): number {
@@ -1682,11 +1695,66 @@ export class SonyTandemV2Driver implements DeviceDriver {
   }
 }
 
+export const SONY_TANDEM_V2_MODELS: readonly DeviceModelDefinition[] = Object.freeze([
+  {
+    id: 'sony-wf-1000xm5',
+    name: 'WF-1000XM5',
+    vendor: 'Sony',
+    protocolId: 'sony-tandem-v2',
+    protocolLabel: 'Tandem V2',
+    formFactor: 'earbuds',
+    badge: 'Verified',
+  },
+  {
+    id: 'sony-wh-1000xm5',
+    name: 'WH-1000XM5',
+    vendor: 'Sony',
+    protocolId: 'sony-tandem-v2',
+    protocolLabel: 'Tandem V2',
+    formFactor: 'headphones',
+  },
+  {
+    id: 'sony-wf-1000xm4',
+    name: 'WF-1000XM4',
+    vendor: 'Sony',
+    protocolId: 'sony-tandem-v2',
+    protocolLabel: 'Tandem V2',
+    formFactor: 'earbuds',
+  },
+  {
+    id: 'sony-wh-1000xm4',
+    name: 'WH-1000XM4',
+    vendor: 'Sony',
+    protocolId: 'sony-tandem-v2',
+    protocolLabel: 'Tandem V2',
+    formFactor: 'headphones',
+  },
+  {
+    id: 'sony-linkbuds-s',
+    name: 'LinkBuds S',
+    vendor: 'Sony',
+    protocolId: 'sony-tandem-v2',
+    protocolLabel: 'Tandem V2',
+    formFactor: 'earbuds',
+  },
+  {
+    id: 'sony-other-v2',
+    name: 'Other Sony (Tandem V2)',
+    vendor: 'Sony',
+    protocolId: 'sony-tandem-v2',
+    protocolLabel: 'Tandem V2',
+    formFactor: 'generic',
+    description: 'Other 2020+ Sony headphones & earbuds',
+  },
+]);
+
 export const sonyTandemV2Protocol: ProtocolDescriptor = Object.freeze({
   id: 'sony-tandem-v2',
   name: 'Sony Tandem V2',
+  vendor: 'Sony',
   transportType: 'serial',
   priority: 100,
-  serialServiceClassIds: ALLOWED_SERVICE_CLASS_IDS,
+  serialServiceClassIds: [RFCOMM_UUID_V2],
+  supportedModels: [...SONY_TANDEM_V2_MODELS],
   createDriver: () => new SonyTandemV2Driver(),
 });
