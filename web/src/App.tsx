@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import type { DeviceController } from './core/deviceController.ts';
 import type { CompatibilityIssue } from './core/types.ts';
 import { useDeviceController } from './hooks/useDeviceController.ts';
@@ -139,6 +140,7 @@ export function App({ controller, compatibilityIssue }: AppProps) {
       </section>
 
       <AppFooter canInstall={canInstall} onInstall={() => void promptInstall()} />
+      <Analytics />
     </main>
   );
 }
