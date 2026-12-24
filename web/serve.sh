@@ -2,5 +2,10 @@
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-echo "Serving Sony WF-1000XM5 Controller at http://localhost:8765"
-exec python3 -m http.server 8765 --directory "$DIR"
+cd "$DIR"
+
+if [ ! -d node_modules ]; then
+  npm install
+fi
+
+exec npm run dev -- --port 8765

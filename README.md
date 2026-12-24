@@ -2,7 +2,7 @@
 
 **Live App:** [https://sony-sound-connect.vercel.app/](https://sony-sound-connect.vercel.app/)
 
-A zero-dependency browser controller for Sony Bluetooth headphones and earbuds over the **Web Serial API** (Classic Bluetooth RFCOMM / SPP). Control **Noise Canceling & Ambient Sound**, **Equalizer**, **Multipoint & Device Switching**, **Touch Controls**, **Eartip Fit Test**, **Speak-to-Chat**, **DSEE Extreme**, and view **live Battery & Codec telemetry** directly from desktop Chrome, Brave, Arc, or Edge — no native app or build step required.
+A browser controller for Sony Bluetooth headphones and earbuds over the **Web Serial API** (Classic Bluetooth RFCOMM / SPP), built with **Vite, React, TypeScript, and Tailwind CSS**. Control **Noise Canceling & Ambient Sound**, **Equalizer**, **Multipoint & Device Switching**, **Touch Controls**, **Eartip Fit Test**, **Speak-to-Chat**, **DSEE Extreme**, and view **live Battery & Codec telemetry** directly from desktop Chrome, Brave, Arc, or Edge — no native app required.
 
 ## Features
 
@@ -14,7 +14,7 @@ A zero-dependency browser controller for Sony Bluetooth headphones and earbuds o
 - **Eartip Fit Test (`WEARING_STATUS_DETECTOR`)** — Interactive acoustic airtightness test (`0x06`) with Start/Cancel controls, Left/Right seal results, and detailed error messages
 - **Audio Quality & System Settings** — **Speak-to-Chat** (on/off, sensitivity, timeout), **DSEE Extreme**, **Bluetooth Connection Quality** (Sound Quality vs. Stable Connection), **Pause when headphones are removed**, **Auto Power Off**, **Power Off**, and **Voice Guidance** (on/off and volume)
 - **Automatic Feature Detection & Live Sync** — Reads `CONNECT_RET_SUPPORT_FUNCTION` (Table 1 `0x0C` & Table 2 `0x0E`) to show only controls supported by your model, with full bidirectional live sync and a built-in **Packet Log**
-- **Zero Dependencies** — Plain HTML, CSS, and ES modules
+- **Layered TypeScript Architecture** — Protocol-agnostic `core/` and `transports/` layers with pluggable protocol drivers under `protocols/` and a React + Tailwind CSS UI
 
 ## Quick Start
 
@@ -27,15 +27,20 @@ A zero-dependency browser controller for Sony Bluetooth headphones and earbuds o
 ### Run Locally
 
 ```bash
-./web/serve.sh
+cd web
+npm install
+npm run dev
 ```
 
-Then open [http://localhost:8765](http://localhost:8765) in a Chromium-based browser.
+Or run `./web/serve.sh` to start the Vite dev server on [http://localhost:8765](http://localhost:8765) in a Chromium-based browser.
 
-### Run Protocol Tests
+### Run Tests & Typecheck
 
 ```bash
-node --test web/protocol.test.mjs
+cd web
+npm run typecheck
+npm test
+npm run build
 ```
 
 ## Supported Models
@@ -54,7 +59,7 @@ Have another Sony model? Test it and open a **Model Compatibility** issue using 
 
 ## Repository Layout
 
-- `web/` — Zero-dependency Web Serial controller (`index.html`, `app.js`, `protocol.js`, `styles.css`, `serve.sh`, `protocol.test.mjs`)
+- `web/` — Vite + React + TypeScript + Tailwind CSS Web Serial controller (`src/core/`, `src/transports/`, `src/protocols/`, `src/components/`, `src/hooks/`)
 - `notes/sony-anc-protocol.md` — Bluetooth RFCOMM framing, escaping, ACK/sequence handshake, and `NCASM_*` protocol reference
 - `notes/sony-advanced-protocol.md` — Verified Tandem V2 (Table 1 `0x0C` & Table 2 `0x0E`) payloads and enums for Device Info, Battery, Codec, EQ, Touch Controls, Multipoint, Eartip Fit Test, Speak-to-Chat, Audio Quality, and Voice Guidance
 - `.github/` — Issue and Pull Request templates for contributors

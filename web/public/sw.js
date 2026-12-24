@@ -1,11 +1,8 @@
-const CACHE_NAME = 'sony-sound-connect-v1';
+const CACHE_NAME = 'sony-sound-connect-v3';
 
 const PRECACHE_URLS = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
-  './protocol.js',
   './manifest.webmanifest',
   './favicon.ico',
   './icons/favicon-16.png',

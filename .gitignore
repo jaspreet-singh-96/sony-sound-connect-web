@@ -1,6 +1,11 @@
 # macOS
 .DS_Store
 
+# Node & Vite builds
+node_modules/
+web/dist/
+*.tsbuildinfo
+
 # Local workspace & scratch files
 apks/
 evidence/

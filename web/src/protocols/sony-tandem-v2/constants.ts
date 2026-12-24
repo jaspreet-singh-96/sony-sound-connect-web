@@ -1,0 +1,226 @@
+/**
+ * Sony Tandem V2 (RFCOMM / SPP) Protocol Constants, Opcodes & Shared Helpers
+ */
+
+export const RFCOMM_UUID_V2 = '956c7b26-d49a-4ba8-b03f-b17d393cb6e2';
+export const RFCOMM_UUID_V1 = '96cc203e-5068-46ad-b32d-e316f5e069ba';
+export const ALLOWED_SERVICE_CLASS_IDS = [RFCOMM_UUID_V2, RFCOMM_UUID_V1];
+
+export const START_MARKER = 0x3e;
+export const END_MARKER = 0x3c;
+export const ESCAPE_BYTE = 0x3d;
+
+export const textDecoder = new TextDecoder('utf-8');
+export const textEncoder = new TextEncoder();
+
+export const DataType = Object.freeze({
+  DATA: 0x00,
+  ACK: 0x01,
+  DATA_MDR: 0x0c,
+  DATA_COMMON: 0x0d,
+  DATA_MDR_NO2: 0x0e,
+  SHOT_MDR: 0x1c,
+  SHOT_MDR_NO2: 0x1e,
+  LARGE_DATA_MDR: 0x2c,
+} as const);
+
+export const ACK_REQUIRED_TYPES: ReadonlySet<number> = new Set([
+  DataType.DATA,
+  DataType.DATA_MDR,
+  DataType.DATA_COMMON,
+  DataType.DATA_MDR_NO2,
+  DataType.LARGE_DATA_MDR,
+]);
+
+export const OnOffSettingValue = Object.freeze({
+  ON: 0x00,
+  OFF: 0x01,
+} as const);
+
+export const EnableDisable = Object.freeze({
+  ENABLE: 0x00,
+  DISABLE: 0x01,
+} as const);
+
+/* ── Table 1 Commands (DataType.DATA_MDR = 0x0C) ──────────────────────────── */
+
+export const Command = Object.freeze({
+  CONNECT_GET_PROTOCOL_INFO: 0x00,
+  CONNECT_RET_PROTOCOL_INFO: 0x01,
+  CONNECT_GET_CAPABILITY_INFO: 0x02,
+  CONNECT_RET_CAPABILITY_INFO: 0x03,
+  CONNECT_GET_DEVICE_INFO: 0x04,
+  CONNECT_RET_DEVICE_INFO: 0x05,
+  CONNECT_GET_SUPPORT_FUNCTION: 0x06,
+  CONNECT_RET_SUPPORT_FUNCTION: 0x07,
+
+  COMMON_GET_CAPABILITY: 0x10,
+  COMMON_RET_CAPABILITY: 0x11,
+  COMMON_GET_STATUS: 0x12,
+  COMMON_RET_STATUS: 0x13,
+  COMMON_NTFY_STATUS: 0x15,
+  COMMON_SET_PARAM: 0x18,
+  COMMON_NTFY_PARAM: 0x19,
+
+  POWER_GET_CAPABILITY: 0x20,
+  POWER_RET_CAPABILITY: 0x21,
+  POWER_GET_STATUS: 0x22,
+  POWER_RET_STATUS: 0x23,
+  POWER_SET_STATUS: 0x24,
+  POWER_NTFY_STATUS: 0x25,
+  POWER_GET_PARAM: 0x26,
+  POWER_RET_PARAM: 0x27,
+  POWER_SET_PARAM: 0x28,
+  POWER_NTFY_PARAM: 0x29,
+
+  EQEBB_GET_CAPABILITY: 0x50,
+  EQEBB_RET_CAPABILITY: 0x51,
+  EQEBB_GET_STATUS: 0x52,
+  EQEBB_RET_STATUS: 0x53,
+  EQEBB_NTFY_STATUS: 0x55,
+  EQEBB_GET_PARAM: 0x56,
+  EQEBB_RET_PARAM: 0x57,
+  EQEBB_SET_PARAM: 0x58,
+  EQEBB_NTFY_PARAM: 0x59,
+  EQEBB_GET_EXTENDED_INFO: 0x5a,
+  EQEBB_RET_EXTENDED_INFO: 0x5b,
+
+  NCASM_GET_CAPABILITY: 0x60,
+  NCASM_RET_CAPABILITY: 0x61,
+  NCASM_GET_STATUS: 0x62,
+  NCASM_RET_STATUS: 0x63,
+  NCASM_SET_STATUS: 0x64,
+  NCASM_NTFY_STATUS: 0x65,
+  NCASM_GET_PARAM: 0x66,
+  NCASM_RET_PARAM: 0x67,
+  NCASM_SET_PARAM: 0x68,
+  NCASM_NTFY_PARAM: 0x69,
+
+  AUDIO_GET_CAPABILITY: 0xe0,
+  AUDIO_RET_CAPABILITY: 0xe1,
+  AUDIO_GET_STATUS: 0xe2,
+  AUDIO_RET_STATUS: 0xe3,
+  AUDIO_SET_STATUS: 0xe4,
+  AUDIO_NTFY_STATUS: 0xe5,
+  AUDIO_GET_PARAM: 0xe6,
+  AUDIO_RET_PARAM: 0xe7,
+  AUDIO_SET_PARAM: 0xe8,
+  AUDIO_NTFY_PARAM: 0xe9,
+
+  SYSTEM_GET_CAPABILITY: 0xf0,
+  SYSTEM_RET_CAPABILITY: 0xf1,
+  SYSTEM_GET_STATUS: 0xf2,
+  SYSTEM_RET_STATUS: 0xf3,
+  SYSTEM_SET_STATUS: 0xf4,
+  SYSTEM_NTFY_STATUS: 0xf5,
+  SYSTEM_GET_PARAM: 0xf6,
+  SYSTEM_RET_PARAM: 0xf7,
+  SYSTEM_SET_PARAM: 0xf8,
+  SYSTEM_NTFY_PARAM: 0xf9,
+  SYSTEM_GET_EXT_PARAM: 0xfa,
+  SYSTEM_RET_EXT_PARAM: 0xfb,
+  SYSTEM_SET_EXT_PARAM: 0xfc,
+  SYSTEM_NTFY_EXT_PARAM: 0xfd,
+} as const);
+
+/* ── Table 2 Commands (DataType.DATA_MDR_NO2 = 0x0E) ──────────────────────── */
+
+export const CommandTable2 = Object.freeze({
+  CONNECT_GET_SUPPORT_FUNCTION: 0x06,
+  CONNECT_RET_SUPPORT_FUNCTION: 0x07,
+
+  PERI_GET_CAPABILITY: 0x30,
+  PERI_RET_CAPABILITY: 0x31,
+  PERI_GET_STATUS: 0x32,
+  PERI_RET_STATUS: 0x33,
+  PERI_SET_STATUS: 0x34,
+  PERI_NTFY_STATUS: 0x35,
+  PERI_GET_PARAM: 0x36,
+  PERI_RET_PARAM: 0x37,
+  PERI_SET_PARAM: 0x38,
+  PERI_NTFY_PARAM: 0x39,
+  PERI_SET_EXTENDED_PARAM: 0x3c,
+  PERI_NTFY_EXTENDED_PARAM: 0x3d,
+
+  VOICE_GUIDANCE_GET_CAPABILITY: 0x40,
+  VOICE_GUIDANCE_RET_CAPABILITY: 0x41,
+  VOICE_GUIDANCE_GET_STATUS: 0x42,
+  VOICE_GUIDANCE_RET_STATUS: 0x43,
+  VOICE_GUIDANCE_SET_STATUS: 0x44,
+  VOICE_GUIDANCE_NTFY_STATUS: 0x45,
+  VOICE_GUIDANCE_GET_PARAM: 0x46,
+  VOICE_GUIDANCE_RET_PARAM: 0x47,
+  VOICE_GUIDANCE_SET_PARAM: 0x48,
+  VOICE_GUIDANCE_NTFY_PARAM: 0x49,
+  VOICE_GUIDANCE_GET_EXTENDED_PARAM: 0x4a,
+  VOICE_GUIDANCE_RET_EXTENDED_PARAM: 0x4b,
+} as const);
+
+/* ── FunctionType (Support Function Advertisement) ────────────────────────── */
+
+export const FunctionTypeTable1 = Object.freeze({
+  CODEC_INDICATOR: 0x12,
+  UPSCALING_INDICATOR: 0x13,
+  BATTERY_LEVEL_INDICATOR: 0x20,
+  LEFT_RIGHT_BATTERY_LEVEL_INDICATOR: 0x21,
+  CRADLE_BATTERY_LEVEL_INDICATOR: 0x22,
+  POWER_OFF: 0x23,
+  AUTO_POWER_OFF: 0x24,
+  AUTO_POWER_OFF_WITH_WEARING_DETECTION: 0x25,
+  BATTERY_LEVEL_WITH_THRESHOLD: 0x28,
+  LR_BATTERY_LEVEL_WITH_THRESHOLD: 0x29,
+  CRADLE_BATTERY_LEVEL_WITH_THRESHOLD: 0x2a,
+  PRESET_EQ: 0x50,
+  EBB: 0x51,
+  PRESET_EQ_NON_CUSTOMIZABLE: 0x52,
+  PRESET_EQ_AND_ULT_MODE: 0x53,
+  PRESET_EQ_AND_ERRORCODE: 0x57,
+  NCASM_DUAL_SINGLE: 0x6a,
+  NCASM_DUAL: 0x6b,
+  NCASM_DUAL_NA: 0x6d,
+  CONNECTION_MODE: 0xe1,
+  UPSCALING_AUTO_OFF: 0xe2,
+  CONNECTION_MODE_WITH_LDAC_STATUS: 0xe3,
+  UPSCALING_AUTO_OFF_WITH_DISABLE_REASON: 0xed,
+  PLAYBACK_CONTROL_BY_WEARING: 0xf1,
+  SMART_TALKING_MODE_TYPE1: 0xf2,
+  ASSIGNABLE_SETTING: 0xf3,
+  VOICE_ASSISTANT_SETTINGS: 0xf4,
+  WEARING_STATUS_DETECTOR: 0xf6,
+  EARPIECE_SELECTION: 0xf7,
+  SMART_TALKING_MODE_TYPE2: 0xfc,
+  ASSIGNABLE_SETTING_WITH_LIMITATION: 0xfe,
+} as const);
+
+export const FunctionTypeTable2 = Object.freeze({
+  PAIRING_DEVICE_MANAGEMENT_CLASSIC_BT: 0x30,
+  SOURCE_SWITCH_CONTROL: 0x31,
+  PAIRING_DEVICE_MANAGEMENT_WITH_COD_CLASSIC_BT: 0x32,
+  PAIRING_DEVICE_MANAGEMENT_WITH_COD_CLASSIC_LE: 0x33,
+  VOICE_GUIDANCE_MTK_NO_LANG: 0x40,
+  VOICE_GUIDANCE_MTK_LANG: 0x41,
+  VOICE_GUIDANCE_MTK_LANG_VOL: 0x42,
+  VOICE_GUIDANCE_VOL_5_STEPS: 0x43,
+  VOICE_GUIDANCE_LANG: 0x44,
+  VOICE_GUIDANCE_ONLY_ON_OFF: 0x45,
+} as const);
+
+export const COMMAND_NAMES: Readonly<Record<number, string>> = Object.freeze(
+  Object.fromEntries(Object.entries(Command).map(([name, code]) => [code, name]))
+);
+
+export const COMMAND_T2_NAMES: Readonly<Record<number, string>> = Object.freeze(
+  Object.fromEntries(Object.entries(CommandTable2).map(([name, code]) => [code, name]))
+);
+
+export const DATA_TYPE_NAMES: Readonly<Record<number, string>> = Object.freeze(
+  Object.fromEntries(Object.entries(DataType).map(([name, code]) => [code, name]))
+);
+
+export function toHex(bytes: ArrayLike<number>): string {
+  return Array.from(bytes, (b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+}
+
+export function hexByte(b: number): string {
+  return `0x${(b & 0xff).toString(16).toUpperCase().padStart(2, '0')}`;
+}
