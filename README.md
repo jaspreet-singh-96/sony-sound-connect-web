@@ -1,6 +1,5 @@
 # Sony Sound Connect Web
 
-**Live App:** [https://sony-sound-connect.vercel.app/](https://sony-sound-connect.vercel.app/)
 
 A browser controller for Sony Bluetooth headphones and earbuds over the **Web Serial API** (Classic Bluetooth RFCOMM / SPP), built with **Vite, React, TypeScript, and Tailwind CSS**. Control **Noise Canceling & Ambient Sound**, **Equalizer**, **Multipoint & Device Switching**, **Touch Controls**, **Eartip Fit Test**, **Speak-to-Chat**, **DSEE Extreme**, and view **live Battery & Codec telemetry** directly from desktop Chrome, Brave, Arc, or Edge — no native app required.
 
